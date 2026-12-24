@@ -199,3 +199,30 @@ Các khoá nhắc bên dưới (`PAYMENT_SIMULATE`, `MISA_MODE`, `VAT_RATE`…) 
 ## 11. Tiêu chí nghiệm thu tổng
 
 Xem từng nhóm trong [processes.md](./processes.md) mục Acceptance.
+
+## 12. Quyết định phạm vi GĐ0 (chốt 24/12/2026)
+
+- **Mobile:** làm PWA (không làm app native trong đợt này).
+- **Combo:** có bán thật — cần logic sinh vé thành phần ở giai đoạn sau (hiện `kind = combo` mới là nhãn).
+- **SMS/Email:** tạm thời dùng Email; SMS xử lý tiếp khi có nhà cung cấp.
+- **Chính sách hoàn vé:** có chính sách hoàn vé; chi tiết mức hoàn/điều kiện/thời hạn **chờ Đoàn chốt**, chưa ghi số vào tài liệu này.
+- **Hoàn/đổi:** duyệt 2 bước (người tạo yêu cầu khác người duyệt) ở giai đoạn sau.
+- **P11 cổng/làn/thiết bị:** để lại, tích hợp sau khi có thiết bị — không nghiệm thu trong đợt P01–P10.
+
+## 13. Nguyên tử đồng thời (GĐ1)
+
+Bốn điểm tranh chấp dùng câu lệnh SQL một-phát có điều kiện trên SQLite (khóa ghi
+của SQLite giữ suốt câu lệnh, đúng cả khi nhiều tiến trình cùng ghi một file DB;
+không dựa vào khóa trong bộ nhớ tiến trình):
+
+- **Giữ tồn (P03-07):** `reserveCapacity` là một `INSERT ... SELECT ... WHERE used + qty <= capacity`,
+  trong đó `used` = vé của đơn đã chốt + hold còn hạn của đơn chưa chốt (cùng cách tính `soldAndHeld`).
+- **Hạn mức đại lý (P04-10):** trừ `creditUsed` bằng `UPDATE ... WHERE creditUsed + total <= creditLimit`,
+  nằm cùng transaction với giành quyền thanh toán đơn và ghi `Payment success`; thất bại rollback toàn bộ.
+- **Voucher (P02-05):** giành lượt ngay khi tạo đơn bằng `UPDATE ... WHERE usedCount < maxUses`
+  (kèm active/thời hạn); đơn thua bị từ chối "Voucher đã hết lượt sử dụng", không giảm giá hai lần.
+  Đơn huỷ/hết hạn chờ thanh toán trước khi phát hành thì nhả lượt; vé đã phát hành rồi hoàn không nhả.
+  Cờ `Order.voucherClaimed` đánh dấu đơn đã giành lượt (đơn cũ chưa có cờ được giành tại `finalizePaidOrder`).
+- **Soát vé (P06-03):** trừ lượt bằng `updateMany` có điều kiện `usedCount < maxUses` trong transaction như trước.
+
+Cả bốn ca có test đồng thời tự động trên DB SQLite tạm: `src/domain/concurrency.test.ts` (chạy trong `npm test`).

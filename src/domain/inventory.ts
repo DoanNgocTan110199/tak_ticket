@@ -48,20 +48,40 @@ export async function reserveCapacity(input: {
   orderId?: string;
 }) {
   if (input.capacity <= 0) return { ok: true as const, holdId: null as string | null };
-  const used = await soldAndHeld(input.productId, input.useDate);
-  if (used + input.qty > input.capacity) {
+  await expireHolds();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + (await holdTtlSec()) * 1000);
+  const holdId = globalThis.crypto.randomUUID();
+  // Kiểm tra tồn + tạo hold trong MỘT câu INSERT ... SELECT có điều kiện:
+  // SQLite giữ khóa ghi suốt câu lệnh nên hai đơn đồng thời (kể cả khác tiến
+  // trình, cùng file DB) không thể cùng thấy "còn chỗ" rồi cùng giữ vượt sức
+  // chứa. "used" tính đúng như soldAndHeld: vé đã bán/giữ của đơn đã chốt
+  // (pending_payment/paid/issuing/issued) + hold còn hạn của đơn chưa chốt.
+  const inserted = await prisma.$executeRaw`
+    INSERT INTO "InventoryHold" ("id", "productId", "useDate", "qty", "orderId", "expiresAt", "consumed", "createdAt")
+    SELECT ${holdId}, ${input.productId}, ${input.useDate}, ${input.qty}, ${input.orderId ?? null}, ${expiresAt}, 0, ${now}
+    WHERE (
+      (SELECT COALESCE(SUM(oi."qty"), 0)
+         FROM "OrderItem" oi
+         JOIN "Order" o ON o."id" = oi."orderId"
+        WHERE oi."productId" = ${input.productId}
+          AND o."useDate" = ${input.useDate}
+          AND o."status" IN ('pending_payment', 'paid', 'issuing', 'issued'))
+      +
+      (SELECT COALESCE(SUM(h."qty"), 0)
+         FROM "InventoryHold" h
+         LEFT JOIN "Order" o ON o."id" = h."orderId"
+        WHERE h."productId" = ${input.productId}
+          AND h."useDate" = ${input.useDate}
+          AND h."consumed" = 0
+          AND h."expiresAt" > ${now}
+          AND (h."orderId" IS NULL OR o."id" IS NULL
+               OR o."status" NOT IN ('pending_payment', 'paid', 'issuing', 'issued')))
+    ) + ${input.qty} <= ${input.capacity}`;
+  if (inserted !== 1) {
     return { ok: false as const, error: "Hết chỗ / hết tồn cho ngày này" };
   }
-  const hold = await prisma.inventoryHold.create({
-    data: {
-      productId: input.productId,
-      useDate: input.useDate,
-      qty: input.qty,
-      orderId: input.orderId ?? null,
-      expiresAt: new Date(Date.now() + (await holdTtlSec()) * 1000),
-    },
-  });
-  return { ok: true as const, holdId: hold.id };
+  return { ok: true as const, holdId };
 }
 
 export async function consumeHoldsForOrder(orderId: string) {
