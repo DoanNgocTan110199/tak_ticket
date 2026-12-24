@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
+import { requireAccess } from "@/lib/rbac/policy";
 import { prisma } from "@/lib/db";
-import { requireRoles } from "@/lib/api-auth";
 import { writeAudit, clientIp } from "@/lib/audit";
 import { customerCode } from "@/lib/ids";
 import { fail, ok, readJson } from "@/lib/json";
 
 export async function GET(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "cashier", "operator"]);
+  const { error } = await requireAccess(req, ["admin", "cashier", "operator"], "customer.view");
   if (error) return error;
   const q = req.nextUrl.searchParams.get("q")?.trim();
   const items = await prisma.customer.findMany({
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "cashier"]);
+  const { error } = await requireAccess(req, ["admin", "cashier"], "customer.manage");
   if (error) return error;
   const body = await readJson(req);
   const name = String(body.name || "").trim();
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const { actor, error } = await requireRoles(req, ["admin"]);
+  const { actor, error } = await requireAccess(req, ["admin"], "customer.delete");
   if (error) return error;
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return fail("id bắt buộc");

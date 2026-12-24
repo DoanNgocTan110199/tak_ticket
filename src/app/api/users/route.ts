@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
+import { requireAccess } from "@/lib/rbac/policy";
 import { prisma } from "@/lib/db";
-import { requireRoles } from "@/lib/api-auth";
 import { hashPassword } from "@/lib/password";
 import { writeAudit, clientIp } from "@/lib/audit";
 import { fail, ok, readJson } from "@/lib/json";
 
 export async function GET(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin"]);
+  const { error } = await requireAccess(req, ["admin"], "user.manage");
   if (error) return error;
   const items = await prisma.user.findMany({
     select: { id: true, username: true, name: true, role: true, siteId: true, agentId: true, active: true, mfaEnabled: true },
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { actor, error } = await requireRoles(req, ["admin"]);
+  const { actor, error } = await requireAccess(req, ["admin"], "user.manage");
   if (error) return error;
   const body = await readJson(req);
   const username = String(body.username || "").trim();

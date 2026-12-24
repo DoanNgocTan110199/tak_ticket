@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireRoles } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/rbac/policy";
 import { cancelJob, retryJob } from "@/domain/integration-jobs";
 import { prisma } from "@/lib/db";
 import { writeAudit, clientIp } from "@/lib/audit";
@@ -7,7 +7,7 @@ import { fail, ok, readJson } from "@/lib/json";
 
 /** Chi tiết job (payload / phản hồi MISA đã che khoá). */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { error } = await requireRoles(req, ["admin"]);
+  const { error } = await requireAccess(req, ["admin"], "integration.manage");
   if (error) return error;
   const { id } = await ctx.params;
   const job = await prisma.integrationJob.findUnique({ where: { id } });
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
 /** action=retry | cancel */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { actor, error } = await requireRoles(req, ["admin"]);
+  const { actor, error } = await requireAccess(req, ["admin"], "integration.manage");
   if (error) return error;
   const { id } = await ctx.params;
   const action = String((await readJson(req)).action || "");

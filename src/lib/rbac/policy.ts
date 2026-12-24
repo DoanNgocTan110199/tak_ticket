@@ -130,3 +130,57 @@ export async function requirePermission(
   if (!allowed) return { actor, error: forbidden(`Thiếu quyền ${permission}`), access };
   return { actor, error: null, access };
 }
+
+/**
+ * RBAC-2: cổng kiểm tra dùng cho API tiền bạc/cấu hình.
+ * - legacy: chỉ danh sách role cũ (hành vi trước RBAC, rollback an toàn).
+ * - shadow: role cũ vẫn quyết định chặn/cho qua; permission mới chỉ ghi audit
+ *   rbac_shadow_deny khi lệch (thiếu quyền mà role cũ cho qua, hoặc có quyền
+ *   mà role cũ chặn — role mới như quản lý điểm/kế toán) để rà trước enforce.
+ * - enforce: permission mới quyết định; role cũ chỉ còn là fallback suy quyền
+ *   khi user chưa backfill UserRole (actorAccess).
+ */
+export async function requireAccess(
+  req: NextRequest,
+  legacyRoles: string[],
+  permission: PermissionKey,
+  scope?: { siteId?: string | null },
+): Promise<{ actor: SessionUser | null; error: NextResponse | null; access: ActorAccess | null }> {
+  const actor = await getActor(req);
+  if (!actor) return { actor: null, error: unauthorized(), access: null };
+  if (actor.mfaState === "enroll") {
+    return { actor, error: forbidden("Cần cài đặt MFA trước khi dùng hệ thống"), access: null };
+  }
+  const mode = rbacMode();
+  const legacyAllowed = legacyRoles.includes(actor.role);
+  if (mode === "legacy") {
+    return { actor, error: legacyAllowed ? null : forbidden(), access: null };
+  }
+  const access = await actorAccess(actor);
+  const permissionAllowed = hasPermission(access, permission, scope);
+  if (mode === "shadow") {
+    if (legacyAllowed !== permissionAllowed) {
+      console.warn(
+        `[rbac-shadow] ${actor.username} (${actor.role}) ${permission}: role cũ ${legacyAllowed ? "cho qua" : "chặn"}, quyền mới ${permissionAllowed ? "cho qua" : "chặn"} — shadow theo role cũ`,
+      );
+      await writeAudit({
+        actor,
+        action: "rbac_shadow_deny",
+        entity: "Permission",
+        entityId: permission,
+        ip: clientIp(req),
+        detail: {
+          legacyRole: actor.role,
+          legacyAllowed,
+          permissionAllowed,
+          siteId: scope?.siteId ?? null,
+          fromLegacyFallback: access.fromLegacyFallback,
+        },
+      }).catch(() => undefined);
+    }
+    return { actor, error: legacyAllowed ? null : forbidden(), access };
+  }
+  // enforce
+  if (!permissionAllowed) return { actor, error: forbidden(`Thiếu quyền ${permission}`), access };
+  return { actor, error: null, access };
+}

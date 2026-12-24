@@ -11,6 +11,7 @@ export const PERMISSIONS = [
   ["ticket.refund.approve", "Duyệt hoàn vé"],
   ["ticket.exchange", "Đổi vé"],
   ["order.view", "Xem đơn trong phạm vi"],
+  ["order.create", "Tạo đơn mua vé (web/POS/kiosk/đại lý)"],
   ["order.cancel", "Hủy đơn"],
   ["payment.collect", "Thu tiền mặt/QR tại quầy"],
   ["payment.confirm_manual", "Xác nhận thanh toán thủ công"],
@@ -23,6 +24,7 @@ export const PERMISSIONS = [
   ["agent.credit_manage", "Sửa hạn mức/chiết khấu đại lý"],
   ["customer.view", "Xem khách hàng"],
   ["customer.manage", "Sửa khách hàng"],
+  ["customer.delete", "Xóa khách hàng"],
   ["gate.validate", "Soát vé tại cổng"],
   ["gate.manual_open", "Mở barrier thủ công"],
   ["device.manage", "Quản lý cổng/làn/thiết bị"],
@@ -30,6 +32,7 @@ export const PERMISSIONS = [
   ["report.view_site", "Báo cáo theo điểm/quầy/ca"],
   ["report.view_all", "Báo cáo toàn hệ thống/đối soát"],
   ["settings.manage", "Cấu hình hệ thống/trạm"],
+  ["site.manage", "Quản lý địa điểm bán vé"],
   ["user.manage", "Quản lý tài khoản"],
   ["role.manage", "Quản lý role/permission"],
   ["audit.view", "Xem nhật ký kiểm toán"],
@@ -55,7 +58,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
     legacyRole: null,
     permissions: [
       "ticket.sell", "ticket.view", "ticket.refund.request", "ticket.refund.approve",
-      "ticket.exchange", "order.view", "order.cancel", "payment.collect",
+      "ticket.exchange", "order.view", "order.create", "order.cancel", "payment.collect",
       "payment.confirm_manual", "bank.view", "bank.match", "voucher.view",
       "agent.view", "customer.view", "customer.manage", "gate.validate",
       "gate.manual_open", "report.view_site", "audit.view",
@@ -69,7 +72,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
     // tách maker-checker (bỏ confirm_manual/refund.approve khỏi cashier) ở RBAC-4.
     permissions: [
       "ticket.sell", "ticket.view", "ticket.refund.request", "ticket.refund.approve",
-      "ticket.exchange", "order.view", "order.cancel", "payment.collect",
+      "ticket.exchange", "order.view", "order.create", "order.cancel", "payment.collect",
       "payment.confirm_manual", "bank.view", "bank.match", "voucher.view",
       "customer.view", "customer.manage",
     ],
@@ -78,7 +81,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
     code: "operator",
     name: "Soát cổng",
     legacyRole: "operator",
-    permissions: ["ticket.view", "customer.view", "gate.validate", "gate.manual_open", "offline.sync"],
+    permissions: ["ticket.view", "gate.validate", "gate.manual_open", "offline.sync"],
   },
   {
     code: "accountant",
@@ -99,13 +102,13 @@ export const SYSTEM_ROLES: SystemRole[] = [
     code: "agent",
     name: "Đại lý",
     legacyRole: "agent",
-    permissions: ["ticket.sell", "ticket.view", "order.view", "agent.view"],
+    permissions: ["ticket.sell", "ticket.view", "order.view", "order.create", "agent.view"],
   },
   {
     code: "customer",
     name: "Khách",
     legacyRole: "customer",
-    permissions: ["ticket.view", "order.view"],
+    permissions: ["ticket.view", "order.view", "order.create"],
   },
 ];
 

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireRoles } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/rbac/policy";
 import { matchBankTransactionToOrder } from "@/domain/payments";
 import { prisma } from "@/lib/db";
 import { writeAudit, clientIp } from "@/lib/audit";
@@ -7,7 +7,7 @@ import { fail, ok, readJson } from "@/lib/json";
 
 /** action=match {orderCode} — gán giao dịch chưa khớp vào đơn; action=ignore {note} — bỏ qua (không phải tiền bán vé). */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { actor, error } = await requireRoles(req, ["admin", "cashier"]);
+  const { actor, error } = await requireAccess(req, ["admin", "cashier"], "bank.match");
   if (error) return error;
   const { id } = await ctx.params;
   const body = await readJson(req);

@@ -1,21 +1,22 @@
 import { NextRequest } from "next/server";
+import { requireAccess } from "@/lib/rbac/policy";
 import { prisma } from "@/lib/db";
-import { requireRoles } from "@/lib/api-auth";
 import { writeAudit, clientIp } from "@/lib/audit";
 import { fail, ok, readJson } from "@/lib/json";
 
 export async function GET(req: NextRequest) {
-  const { actor, error } = await requireRoles(req, ["admin", "agent"]);
+  const { actor, error } = await requireAccess(req, ["admin", "agent"], "agent.view");
   if (error) return error;
+  // RBAC-2 IDOR: đại lý thiếu liên kết -> phạm vi rỗng, không xem mọi đại lý.
   const items =
-    actor!.role === "agent" && actor!.agentId
-      ? await prisma.agent.findMany({ where: { id: actor!.agentId } })
+    actor!.role === "agent"
+      ? await prisma.agent.findMany({ where: { id: actor!.agentId ?? "__none__" } })
       : await prisma.agent.findMany({ orderBy: { name: "asc" } });
   return ok({ items });
 }
 
 export async function POST(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin"]);
+  const { error } = await requireAccess(req, ["admin"], "agent.credit_manage");
   if (error) return error;
   const body = await readJson(req);
   const code = String(body.code || "").trim().toUpperCase();
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const { actor, error } = await requireRoles(req, ["admin"]);
+  const { actor, error } = await requireAccess(req, ["admin"], "agent.credit_manage");
   if (error) return error;
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return fail("id bắt buộc");
