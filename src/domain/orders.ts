@@ -25,6 +25,8 @@ export async function createOrder(input: {
   useDate: string;
   items: { productId: string; qty: number }[];
   note?: string;
+  counterId?: string | null;
+  shiftId?: string | null;
 }) {
   if (!input.items.length) return { ok: false as const, error: "Chưa chọn vé" };
 
@@ -85,6 +87,8 @@ export async function createOrder(input: {
       customerId: input.customerId ?? input.actor.customerId,
       agentId: agent?.id ?? null,
       cashierId: input.actor.role === "cashier" || input.actor.role === "admin" ? input.actor.id : null,
+      counterId: input.counterId ?? null,
+      shiftId: input.shiftId ?? null,
       voucherCode: voucher?.code ?? null,
       subtotal,
       discount,

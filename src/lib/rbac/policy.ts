@@ -184,3 +184,64 @@ export async function requireAccess(
   if (!permissionAllowed) return { actor, error: forbidden(`Thiếu quyền ${permission}`), access };
   return { actor, error: null, access };
 }
+
+/**
+ * RBAC-3: phạm vi site hiệu lực của nhân viên.
+ * null = toàn hệ thống (admin/kế toán tổng/gán không site/user cũ chưa gắn site).
+ * Khách/đại lý không lọc theo site (phạm vi của họ là đơn/vé của mình).
+ */
+export function restrictedSiteIds(actor: SessionUser, access: ActorAccess | null): string[] | null {
+  if (actor.role === "customer" || actor.role === "agent") return null;
+  if (!access || access.assignments.length === 0) return actor.siteId ? [actor.siteId] : null;
+  if (access.assignments.some((a) => a.siteId === null)) return null;
+  const ids = [...new Set(access.assignments.map((a) => a.siteId).filter((s): s is string => !!s))];
+  return ids.length ? ids : null;
+}
+
+/**
+ * RBAC-3: áp scope site theo RBAC_MODE.
+ * legacy: không lọc. shadow: không lọc, ghi audit nếu dữ liệu ngoài scope bị chạm.
+ * enforce: trả danh sách site được phép để route lọc/chặn.
+ * Trả null = không giới hạn; mảng = chỉ các site này (enforce).
+ */
+export async function siteScope(
+  req: NextRequest,
+  actor: SessionUser,
+  access: ActorAccess | null,
+  entity: string,
+): Promise<string[] | null> {
+  const mode = rbacMode();
+  if (mode === "legacy") return null;
+  const ids = restrictedSiteIds(actor, access);
+  if (!ids) return null;
+  if (mode === "shadow") {
+    await writeAudit({
+      actor, action: "rbac_shadow_deny", entity, entityId: "site-scope", ip: clientIp(req),
+      detail: { legacyRole: actor.role, siteIds: ids, note: "RBAC-3 shadow: enforce sẽ lọc theo site" },
+    }).catch(() => undefined);
+    return null;
+  }
+  return ids;
+}
+
+/** Kiểm tra một site cụ thể có thuộc scope không, theo RBAC_MODE. */
+export async function assertSiteAllowed(
+  req: NextRequest,
+  actor: SessionUser,
+  access: ActorAccess | null,
+  siteId: string | null | undefined,
+  entity: string,
+): Promise<NextResponse | null> {
+  const mode = rbacMode();
+  if (mode === "legacy" || !siteId) return null;
+  const ids = restrictedSiteIds(actor, access);
+  if (!ids || ids.includes(siteId)) return null;
+  if (mode === "shadow") {
+    await writeAudit({
+      actor, action: "rbac_shadow_deny", entity, entityId: siteId, ip: clientIp(req),
+      detail: { legacyRole: actor.role, siteIds: ids, note: "RBAC-3 shadow: site ngoài phạm vi" },
+    }).catch(() => undefined);
+    return null;
+  }
+  return forbidden("Địa điểm ngoài phạm vi phụ trách của tài khoản");
+}

@@ -79,6 +79,9 @@ before(async () => {
     ],
   });
   await syncRbac(prisma);
+  // RBAC-3: thu ngân bán POS ở enforce cần ca mở.
+  const counter = await prisma.counter.findFirstOrThrow({ where: { siteId: "site-a" } });
+  await prisma.shift.create({ data: { counterId: counter.id, siteId: "site-a", cashierId: cashier.id, openingCash: 0 } });
   // Kế toán là role mới: gán tay UserRole như admin sẽ làm ở RBAC-6.
   const accountantRole = await prisma.role.findUniqueOrThrow({ where: { code: "accountant" } });
   await prisma.userRole.create({
@@ -132,8 +135,10 @@ test("enforce: role mới kế toán xem báo cáo, legacy vẫn chặn theo rol
   process.env.RBAC_MODE = "enforce";
   let res = await summaryGET(await reqFor(accountant, "http://localhost/api/reports/summary"));
   assert.equal(res.status, 200, "accountant có report.view_all");
+  // RBAC-3: cashier xem báo cáo phạm vi điểm mình (report.view_site), không toàn hệ.
   res = await summaryGET(await reqFor(cashier, "http://localhost/api/reports/summary"));
-  assert.equal(res.status, 403, "cashier không có report.view_all");
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).siteIds, ["site-a"]);
 
   process.env.RBAC_MODE = "legacy";
   res = await summaryGET(await reqFor(accountant, "http://localhost/api/reports/summary"));

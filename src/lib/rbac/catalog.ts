@@ -37,6 +37,8 @@ export const PERMISSIONS = [
   ["role.manage", "Quản lý role/permission"],
   ["audit.view", "Xem nhật ký kiểm toán"],
   ["integration.manage", "Quản lý tích hợp/job (MISA, ngân hàng)"],
+  ["shift.open_close", "Mở/đóng ca thu ngân, chốt tiền ca mình"],
+  ["counter.manage", "Quản lý quầy bán vé"],
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number][0];
@@ -61,7 +63,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
       "ticket.exchange", "order.view", "order.create", "order.cancel", "payment.collect",
       "payment.confirm_manual", "bank.view", "bank.match", "voucher.view",
       "agent.view", "customer.view", "customer.manage", "gate.validate",
-      "gate.manual_open", "report.view_site", "audit.view",
+      "gate.manual_open", "report.view_site", "audit.view", "shift.open_close", "counter.manage",
     ],
   },
   {
@@ -74,7 +76,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
       "ticket.sell", "ticket.view", "ticket.refund.request", "ticket.refund.approve",
       "ticket.exchange", "order.view", "order.create", "order.cancel", "payment.collect",
       "payment.confirm_manual", "bank.view", "bank.match", "voucher.view",
-      "customer.view", "customer.manage",
+      "customer.view", "customer.manage", "shift.open_close", "report.view_site",
     ],
   },
   {

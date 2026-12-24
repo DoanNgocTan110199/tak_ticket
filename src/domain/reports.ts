@@ -1,14 +1,15 @@
 import { prisma } from "@/lib/db";
 
-export async function summaryReport(from?: Date, to?: Date) {
+export async function summaryReport(from?: Date, to?: Date, siteIds?: string[] | null) {
+  const orderSite = siteIds ? { siteId: { in: siteIds } } : {};
   const createdAt = from || to ? { gte: from, lte: to } : undefined;
   const at = createdAt;
 
   const [orders, payments, tickets, usages, agents] = await Promise.all([
-    prisma.order.groupBy({ by: ["status", "channel"], _count: true, _sum: { total: true }, where: { createdAt } }),
-    prisma.payment.groupBy({ by: ["status", "method"], _count: true, _sum: { amount: true }, where: { createdAt } }),
-    prisma.ticket.groupBy({ by: ["status"], _count: true, where: { issuedAt: at } }),
-    prisma.ticketUsage.count({ where: { result: "Allow", at } }),
+    prisma.order.groupBy({ by: ["status", "channel"], _count: true, _sum: { total: true }, where: { createdAt, ...orderSite } }),
+    prisma.payment.groupBy({ by: ["status", "method"], _count: true, _sum: { amount: true }, where: { createdAt, ...(siteIds ? { order: orderSite } : {}) } }),
+    prisma.ticket.groupBy({ by: ["status"], _count: true, where: { issuedAt: at, ...(siteIds ? { order: orderSite } : {}) } }),
+    prisma.ticketUsage.count({ where: { result: "Allow", at, ...(siteIds ? { ticket: { order: orderSite } } : {}) } }),
     prisma.agent.findMany({ select: { id: true, code: true, name: true, creditLimit: true, creditUsed: true, status: true } }),
   ]);
 

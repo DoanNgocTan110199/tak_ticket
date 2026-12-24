@@ -34,6 +34,35 @@ export default function PosPage() {
   const [method, setMethod] = useState("cash");
   const [busy, setBusy] = useState<"pay" | "fail" | null>(null);
   const [pending, setPending] = useState<{ orderId: string; qr: QrInfo } | null>(null);
+  // RBAC-3: ca thu ngân
+  type ShiftInfo = { id: string; openingCash: number; counter: { name: string }; site: { name: string } };
+  const [shift, setShift] = useState<ShiftInfo | null>(null);
+  const [counters, setCounters] = useState<{ id: string; name: string; site: { name: string } }[]>([]);
+  const [counterId, setCounterId] = useState("");
+  const [openingCash, setOpeningCash] = useState("");
+  const [countedCash, setCountedCash] = useState("");
+  const [shiftTotals, setShiftTotals] = useState<{ cashIn: number; qrTotal: number; orderCount: number } | null>(null);
+  const loadShift = useCallback(() => {
+    api<{ current: ShiftInfo | null; counters: typeof counters; totals: typeof shiftTotals }>("/api/shifts").then((d) => {
+      if (!d.ok) return;
+      setShift(d.current); setCounters(d.counters || []); setShiftTotals(d.totals);
+      if (!counterId && d.counters?.[0]) setCounterId(d.counters[0].id);
+    });
+  }, [counterId]);
+  async function openShift() {
+    const res = await api("/api/shifts", { body: { counterId, openingCash: Number(openingCash.replace(/\D/g, "")) || 0 } });
+    if (!res.ok) { setMsg({ kind: "error", text: res.error || "Không mở được ca" }); return; }
+    setMsg({ kind: "success", text: "Đã mở ca — bắt đầu bán vé." }); loadShift();
+  }
+  async function closeShift() {
+    if (!shift) return;
+    const res = await api<{ shift: { expectedCash: number; cashDiff: number; qrTotal: number } }>(`/api/shifts/${shift.id}/close`, {
+      body: { countedCash: Number(countedCash.replace(/\D/g, "")) || 0 },
+    });
+    if (!res.ok) { setMsg({ kind: "error", text: res.error || "Không đóng được ca" }); return; }
+    setMsg({ kind: "success", text: `Đã đóng ca. Tiền mặt dự kiến ${money(res.shift.expectedCash)}, chênh lệch ${money(res.shift.cashDiff)}, QR ${money(res.shift.qrTotal)}.` });
+    setCountedCash(""); loadShift();
+  }
 
   const loadRecent = useCallback(() => {
     api<{ items: RecentOrder[] }>("/api/orders").then((d) => {
@@ -44,7 +73,8 @@ export default function PosPage() {
   useEffect(() => {
     api<{ items: EmProduct[] }>("/api/products").then((d) => setProducts(d.items || []));
     loadRecent();
-  }, [loadRecent]);
+    loadShift();
+  }, [loadRecent, loadShift]);
 
   function add(p: EmProduct) {
     setCart((c) => {
@@ -138,6 +168,33 @@ export default function PosPage() {
             </div>
           ) : null}
           {msg ? <div style={{ marginTop: 14 }}><Notice kind={msg.kind}>{msg.text}</Notice></div> : null}
+          <div className="em-card" style={{ marginTop: 14 }}>
+            {shift ? (
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <b>Ca đang mở: {shift.counter.name} · {shift.site.name}</b>
+                  <div style={{ opacity: 0.75, fontSize: 13 }}>
+                    Tiền đầu ca {money(shift.openingCash)}
+                    {shiftTotals ? ` · ${shiftTotals.orderCount} đơn · tiền mặt ${money(shiftTotals.cashIn)} · QR ${money(shiftTotals.qrTotal)}` : ""}
+                  </div>
+                </div>
+                <TextField label="Tiền mặt đếm được khi đóng ca" value={countedCash} onChange={(e) => setCountedCash(e.target.value)} />
+                <Button onClick={closeShift}>Đóng ca, chốt tiền</Button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <b>Chưa mở ca</b>
+                  <div style={{ opacity: 0.75, fontSize: 13 }}>Mở ca tại quầy trước khi bán vé để chốt tiền cuối ca.</div>
+                </div>
+                <SelectField label="Quầy" value={counterId} onChange={(e) => setCounterId(e.target.value)}>
+                  {counters.map((c) => (<option key={c.id} value={c.id}>{c.name} · {c.site.name}</option>))}
+                </SelectField>
+                <TextField label="Tiền mặt đầu ca" value={openingCash} onChange={(e) => setOpeningCash(e.target.value)} />
+                <Button onClick={openShift} disabled={!counterId}>Mở ca</Button>
+              </div>
+            )}
+          </div>
 
           {issued.length > 0 ? (
             <section className="em-card" aria-label="Vé vừa phát hành">

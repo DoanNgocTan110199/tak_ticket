@@ -338,3 +338,21 @@ chung. Plan xây lại chia RBAC-0..7, mỗi giai đoạn PR riêng + test hai c
 - Chưa làm: scope site/quầy/ca (RBAC-3), maker-checker (RBAC-4), thu hồi
   phiên/station credential (RBAC-5), UI quản trị role (RBAC-6), audit chuẩn
   (RBAC-7).
+
+**RBAC-3 Phạm vi site/quầy/ca:**
+- Schema `Counter` (quầy theo địa điểm) + `Shift` (ca thu ngân mở/đóng, tiền
+  đầu ca, dự kiến/đếm được/chênh lệch, tổng QR); đơn gắn `counterId/shiftId`
+  nullable, đơn cũ không ca vẫn đọc được. Migration
+  `20261224090000_rbac3_counter_shift`. `npm run db:rbac` tạo sẵn Quầy 1 mỗi
+  địa điểm.
+- Scope site theo RBAC_MODE: legacy không lọc, shadow ghi audit
+  `rbac_shadow_deny` không chặn, enforce nhân viên gắn site chỉ xem/thao tác
+  đơn, vé, báo cáo, làn soát vé thuộc site mình; admin/kế toán tổng toàn hệ;
+  khách/đại lý giữ phạm vi đơn/vé của mình.
+- Thu ngân bán POS/kiosk ở enforce phải có ca mở, đơn tự gắn ca/quầy; đóng ca
+  chốt tiền mặt dự kiến = đầu ca + tiền mặt thu − hoàn đã duyệt, ghi chênh
+  lệch so với tiền đếm. Màn POS có mở ca/chọn quầy/đóng ca theo tên nghiệp vụ.
+- Báo cáo tổng hợp lọc theo site (`report.view_site`): quản lý điểm/kế toán/
+  thu ngân xem phạm vi điểm mình ở enforce.
+- Chưa làm: maker-checker (RBAC-4), thu hồi phiên/station credential
+  (RBAC-5), UI quản trị role (RBAC-6), audit chuẩn (RBAC-7).
