@@ -56,6 +56,15 @@ model AuditLog {
   @@index([entity, at])
 }
 
+/// Tham số hệ thống sửa được trên giao diện (thanh toán, MISA…). Khoá trùng tên biến .env cũ;
+/// giá trị bí mật được mã hoá (tiền tố enc:v1:). Ưu tiên: bảng này > .env > mặc định trong code.
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedBy String?
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
 model StationSetting {
   key       String   @id
   value     String

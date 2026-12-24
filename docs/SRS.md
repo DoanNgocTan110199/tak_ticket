@@ -107,6 +107,15 @@ Audit log: mọi mutation ghi `AuditLog` (user, action, entity, id, ip, payload 
 | TAK TCP | Heartbeat cmd 86, OpenDoor 44, CloseDoor 46, card event 83 |
 | VHB | TCP text Open/Close |
 
+### 7.0 Tham số hệ thống (`AppSetting`)
+
+- Tham số nghiệp vụ (tài khoản nhận tiền, thời hạn QR, giữ chỗ, webhook SePay/Casso, toàn bộ cấu hình MISA, VAT, tài khoản hạch toán) lưu trong bảng `AppSetting` (`key`, `value`, `updatedBy`, `updatedAt`) và sửa ở trang **Tham số hệ thống** (`/app-settings`, chỉ admin); có hiệu lực sau tối đa 5 giây, không cần khởi động lại.
+- Thứ tự ưu tiên: giá trị đã lưu > biến môi trường trùng tên khoá (dự phòng) > mặc định trong code. `.env` chỉ giữ hạ tầng (DB, cổng, token trạm, khoá phiên, `SIMULATE_DEVICES`…).
+- Giá trị bí mật (API key, mật khẩu, access code) mã hoá AES-256-GCM bằng khoá dẫn xuất từ `STATION_UI_SECRET`; API/giao diện không bao giờ trả lại giá trị, ô để trống = giữ nguyên. Đổi `STATION_UI_SECRET` thì phải nhập lại bí mật.
+- Mọi lần sửa ghi `AuditLog` (`update_settings`, chỉ tên khoá, không ghi giá trị). API: `GET/PUT /api/app-settings`. Danh mục khoá và kiểm tra giá trị nằm ở `src/lib/app-settings-defs.ts`; thêm tham số mới chỉ cần thêm một dòng ở đó.
+
+Các khoá nhắc bên dưới (`PAYMENT_SIMULATE`, `MISA_MODE`, `VAT_RATE`…) là khoá trong `AppSetting`.
+
 ### 7.1 Thanh toán chuyển khoản VietQR
 
 1. `POST /api/orders/:id/pay {method:"vietqr"}` tạo Payment `pending` với nội dung CK duy nhất `TAK` + 8 ký tự (bỏ ký tự dễ nhầm), hạn `PAYMENT_QR_TTL_MIN` (mặc định 15 phút), trả mã VietQR chuẩn EMVCo/Napas (có số tiền + nội dung, CRC16-CCITT).

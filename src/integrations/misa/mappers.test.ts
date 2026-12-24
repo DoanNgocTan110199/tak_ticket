@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allocateTotal, buildSaleLines, readVnd, splitVat, toAmisSaleVoucher, toMeInvoicePayload, type SaleDoc } from "./mappers";
-import { misaConfig } from "./config";
+import { defaultMisaConfig } from "./config";
 
 test("splitVat tách giá đã gồm VAT", () => {
   assert.deepEqual(splitVat(110_000, 10), { net: 100_000, vat: 10_000 });
@@ -40,7 +40,7 @@ test("readVnd đọc số tiền bằng chữ", () => {
 });
 
 test("payload meInvoice / AMIS có tổng khớp đơn", () => {
-  const cfg = misaConfig();
+  const cfg = defaultMisaConfig();
   const lines = buildSaleLines([{ itemCode: "VE-NL", itemName: "Vé người lớn", qty: 2, amount: 300_000 }], 270_000, 10);
   const doc: SaleDoc = {
     refId: "ord1",

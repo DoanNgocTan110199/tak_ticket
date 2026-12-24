@@ -34,7 +34,7 @@ async function enqueue(kind: JobKind, dedupeKey: string, data: { orderId?: strin
 
 /** Đơn đã phát hành vé → xuất HĐĐT + ghi chứng từ bán hàng. */
 export async function enqueueOrderIssued(orderId: string) {
-  const cfg = misaConfig();
+  const cfg = await misaConfig();
   if (cfg.mode === "off") return;
   if (cfg.meinvoice.enabled) await enqueue("meinvoice_publish", `meinvoice:${orderId}`, { orderId, refId: orderId });
   if (cfg.amis.enabled) await enqueue("amis_sale", `amis_sale:${orderId}`, { orderId, refId: orderId });
@@ -47,7 +47,7 @@ export async function enqueueRefund(refundId: string, orderId: string, reason: s
     where: { orderId, status: "issued" },
     data: { status: "needs_adjustment", error: `Cần lập HĐ điều chỉnh/thay thế: ${reason}` },
   });
-  const cfg = misaConfig();
+  const cfg = await misaConfig();
   if (cfg.mode === "off" || !cfg.amis.enabled) return;
   await enqueue("amis_refund", `amis_refund:${refundId}`, { orderId, refId: refundId });
   kickWorker();
@@ -66,7 +66,7 @@ async function saleDocForOrder(orderId: string): Promise<SaleDoc> {
   });
   const paid = order.payments.find((p) => p.status === "success");
   const inv = order.invoices[0];
-  const vatRate = misaConfig().vatRate;
+  const vatRate = (await misaConfig()).vatRate;
   const lines = buildSaleLines(
     order.items.map<SaleLineInput>((i) => ({
       itemCode: i.product.code,
@@ -120,7 +120,7 @@ async function refundDoc(refundId: string): Promise<SaleDoc> {
 }
 
 async function runHandler(job: { kind: string; orderId: string | null; refId: string | null }) {
-  const cfg = misaConfig();
+  const cfg = await misaConfig();
   if (job.kind === "meinvoice_publish") {
     const doc = await saleDocForOrder(job.orderId!);
     const payload = toMeInvoicePayload(doc, cfg);

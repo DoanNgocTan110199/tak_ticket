@@ -14,6 +14,7 @@ import {
   Plugs,
   Receipt,
   SignOut,
+  Sliders,
   SquaresFour,
   Storefront,
   Sun,
@@ -39,6 +40,7 @@ const NAV: { href: string; label: string; roles: string[]; icon: React.ElementTy
   { href: "/reports", label: "Báo cáo", roles: ["admin", "cashier", "agent"], icon: ChartBar },
   { href: "/integrations", label: "Thanh toán & MISA", roles: ["admin", "cashier"], icon: Plugs },
   { href: "/settings", label: "Cài đặt", roles: ["admin", "tech"], icon: Gear },
+  { href: "/app-settings", label: "Tham số hệ thống", roles: ["admin"], icon: Sliders },
 ];
 
 const ROLE_LABEL: Record<string, string> = {

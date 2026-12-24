@@ -8,8 +8,8 @@ import { writeAudit, clientIp } from "@/lib/audit";
 import { fail, ok, readJson } from "@/lib/json";
 
 /** Khách / đại lý không được tự đánh dấu "đã thu tiền mặt". */
-function allowedMethods(role: string) {
-  const simulated = paymentConfig().simulateAllowed ? ["simulated"] : [];
+async function allowedMethods(role: string) {
+  const simulated = (await paymentConfig()).simulateAllowed ? ["simulated"] : [];
   if (role === "customer") return ["vietqr", "qr", ...simulated];
   if (role === "agent") return ["vietqr", "qr", "agent_credit", ...simulated];
   return ["cash", "pos", "vietqr", "qr", "agent_credit", ...simulated];
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const { id } = await ctx.params;
   const body = await readJson(req);
   const method = String(body.method || "cash");
-  if (!allowedMethods(actor!.role).includes(method)) return forbidden(`Không được dùng phương thức ${method}`);
+  if (!(await allowedMethods(actor!.role)).includes(method)) return forbidden(`Không được dùng phương thức ${method}`);
   const order = await prisma.order.findUnique({ where: { id }, select: { customerId: true, agentId: true } });
   if (!order) return fail("Không tìm thấy đơn", 404);
   if (!canAccessOrder(actor!, order)) return forbidden();

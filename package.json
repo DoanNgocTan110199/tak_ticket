@@ -10,7 +10,7 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "npx tsx prisma/seed.ts",
-    "test": "npx tsx --test src/devices/tak/protocol.test.ts src/domain/ticket-validate.test.ts src/integrations/vietqr.test.ts src/integrations/misa/mappers.test.ts",
+    "test": "npx tsx --test src/devices/tak/protocol.test.ts src/domain/ticket-validate.test.ts src/integrations/vietqr.test.ts src/integrations/misa/mappers.test.ts src/lib/app-settings-defs.test.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

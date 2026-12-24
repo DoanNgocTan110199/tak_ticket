@@ -6,7 +6,7 @@ import { logInboundWebhook } from "@/lib/webhook-log";
 /** Casso webhook (v1, header Secure-Token). URL .../api/payments/webhook/casso */
 export async function POST(req: NextRequest) {
   const started = Date.now();
-  const cfg = paymentConfig();
+  const cfg = await paymentConfig();
   const raw = await req.text();
   const respond = async (status: number, body: Record<string, unknown>, summary: string, error?: string) => {
     await logInboundWebhook({ endpoint: "/api/payments/webhook/casso", status, started, summary, request: raw, response: body, error });

@@ -11,7 +11,7 @@ export async function issueInvoice(orderId: string, buyer?: { name?: string | nu
   const existing = await prisma.invoice.findFirst({ where: { orderId } });
   if (existing) return existing;
   const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
-  const cfg = misaConfig();
+  const cfg = await misaConfig();
   const viaMisa = cfg.mode !== "off" && cfg.meinvoice.enabled;
   const { net, vat } = splitVat(order.total, cfg.vatRate);
   return prisma.invoice.create({

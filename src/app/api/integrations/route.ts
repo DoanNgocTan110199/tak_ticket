@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   const txnStatus = sp.get("txnStatus") || undefined;
   const jobStatus = sp.get("jobStatus") || undefined;
 
-  const pc = paymentConfig();
+  const pc = await paymentConfig();
   const [transactions, jobs, txnCounts, jobCounts, pendingPayments] = await Promise.all([
     prisma.bankTransaction.findMany({
       where: txnStatus ? { status: txnStatus } : {},
@@ -63,7 +63,7 @@ export async function GET(req: NextRequest) {
         sepay: !!pc.sepayApiKey,
         casso: !!pc.cassoSecureToken,
       },
-      misa: misaStatus(),
+      misa: await misaStatus(),
     },
     counts: {
       transactions: Object.fromEntries(txnCounts.map((c) => [c.status, c._count._all])),

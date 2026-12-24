@@ -3,6 +3,7 @@
 import { AppShell, money } from "@/components/app-shell";
 import { api, Button, DataTable, Notice, PageHeader, SelectField, StatusBadge } from "@/components/ui";
 import { ArrowClockwise, Bank, FileText, Link as LinkIcon, Play, Plugs, Receipt } from "@phosphor-icons/react";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 type Txn = {
@@ -180,8 +181,11 @@ export default function IntegrationsPage() {
       {c?.misa.mode === "simulate" ? (
         <div className="mb-3">
           <Notice kind="info">
-            MISA đang chạy chế độ giả lập: luồng hoá đơn / chứng từ chạy đầy đủ nhưng chưa gửi sang MISA. Khi có tài khoản, điền khoá trong
-            .env và đặt MISA_MODE=live.
+            MISA đang chạy chế độ giả lập: luồng hoá đơn / chứng từ chạy đầy đủ nhưng chưa gửi sang MISA. Khi có tài khoản, nhập ở{" "}
+            <Link href="/app-settings" className="underline">
+              Tham số hệ thống
+            </Link>{" "}
+            rồi chuyển sang “Kết nối thật”.
           </Notice>
         </div>
       ) : null}
@@ -413,20 +417,16 @@ export default function IntegrationsPage() {
               </h2>
               <ol className="flex flex-col gap-2 list-decimal pl-5">
                 <li>
-                  Khai báo tài khoản nhận tiền: <span className="mono">VIETQR_BANK_BIN</span>, <span className="mono">VIETQR_ACCOUNT_NO</span>,{" "}
-                  <span className="mono">VIETQR_ACCOUNT_NAME</span>, <span className="mono">VIETQR_BANK_NAME</span>.
+                  Vào <Link href="/app-settings" className="underline">Tham số hệ thống › Thanh toán</Link> và nhập ngân hàng, số tài khoản, tên chủ tài khoản.
                 </li>
                 <li>
                   SePay → Webhooks → thêm URL <span className="mono break-all">{origin}/api/payments/webhook/sepay</span>, chứng thực{" "}
-                  <b>API Key</b>, đặt cùng giá trị vào <span className="mono">SEPAY_WEBHOOK_API_KEY</span>.
+                  <b>API Key</b>, nhập cùng giá trị vào ô “SePay — API Key”.
                 </li>
                 <li>
-                  Hoặc Casso → Webhook → URL <span className="mono break-all">{origin}/api/payments/webhook/casso</span>, Secure Token đặt vào{" "}
-                  <span className="mono">CASSO_SECURE_TOKEN</span>.
+                  Hoặc Casso → Webhook → URL <span className="mono break-all">{origin}/api/payments/webhook/casso</span>, nhập Secure Token vào ô “Casso — Secure Token”.
                 </li>
-                <li>
-                  Tắt nút giả lập khi chạy thật: <span className="mono">PAYMENT_SIMULATE=false</span>.
-                </li>
+                <li>Khi chạy thật, đặt “Nút Giả lập tiền về” = Tắt.</li>
               </ol>
             </section>
             <section className="card" aria-labelledby="setup-misa">
@@ -436,18 +436,10 @@ export default function IntegrationsPage() {
               </h2>
               <ol className="flex flex-col gap-2 list-decimal pl-5">
                 <li>
-                  meInvoice: <span className="mono">MISA_MEINVOICE_APP_ID</span>, <span className="mono">MISA_MEINVOICE_TAX_CODE</span>,{" "}
-                  <span className="mono">MISA_MEINVOICE_USERNAME</span>, <span className="mono">MISA_MEINVOICE_PASSWORD</span>,{" "}
-                  <span className="mono">MISA_MEINVOICE_SERIES</span> (ký hiệu HĐ đã đăng ký).
+                  Vào <Link href="/app-settings" className="underline">Tham số hệ thống › MISA</Link>, nhập tài khoản meInvoice (AppID, mã số thuế, tài khoản, mật khẩu, ký hiệu hoá đơn).
                 </li>
-                <li>
-                  AMIS Kế toán: <span className="mono">MISA_AMIS_APP_ID</span>, <span className="mono">MISA_AMIS_ACCESS_CODE</span>,{" "}
-                  <span className="mono">MISA_AMIS_ORG_COMPANY_CODE</span>; tài khoản hạch toán qua <span className="mono">MISA_ACC_*</span>.
-                </li>
-                <li>
-                  Chạy thử trên môi trường test của MISA, đối chiếu tên trường với tài liệu tích hợp được cấp, rồi đặt{" "}
-                  <span className="mono">MISA_MODE=live</span>.
-                </li>
+                <li>Nhập kết nối AMIS Kế toán (AppID, Access code, mã công ty) và kiểm tra các tài khoản hạch toán.</li>
+                <li>Chạy thử trên môi trường test của MISA, đối chiếu tên trường với tài liệu tích hợp được cấp, rồi chuyển “Chế độ đồng bộ” sang Kết nối thật.</li>
                 <li>Job lỗi tự thử lại (1, 5, 15, 60 phút… tối đa 8 lần); sau đó xử lý tay ở tab “Đồng bộ MISA”.</li>
               </ol>
             </section>

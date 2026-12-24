@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
+import { getNumberSetting } from "@/lib/app-settings";
 
-const holdTtlSec = () => Number(process.env.HOLD_TTL_SEC || 300) || 300;
+const holdTtlSec = async () => (await getNumberSetting("HOLD_TTL_SEC")) || 300;
 
 export async function expireHolds() {
   await prisma.inventoryHold.updateMany({
@@ -57,7 +58,7 @@ export async function reserveCapacity(input: {
       useDate: input.useDate,
       qty: input.qty,
       orderId: input.orderId ?? null,
-      expiresAt: new Date(Date.now() + holdTtlSec() * 1000),
+      expiresAt: new Date(Date.now() + (await holdTtlSec()) * 1000),
     },
   });
   return { ok: true as const, holdId: hold.id };

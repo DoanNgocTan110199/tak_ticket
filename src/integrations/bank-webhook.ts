@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "crypto";
+import { bankNameOf } from "@/lib/app-settings-defs";
 
 /** Tiền tố nội dung chuyển khoản do hệ thống sinh: TAK + 8 ký tự. */
 export const TRANSFER_PREFIX = "TAK";
@@ -14,18 +15,25 @@ export type IncomingBankTxn = {
   raw?: unknown;
 };
 
-export function paymentConfig() {
+/** Dựng cấu hình thanh toán từ bộ tham số (hàm thuần). */
+export function buildPaymentConfig(s: Record<string, string>) {
   return {
-    bankBin: process.env.VIETQR_BANK_BIN || "970436",
-    bankName: process.env.VIETQR_BANK_NAME || "Vietcombank",
-    accountNo: process.env.VIETQR_ACCOUNT_NO || "0000000000",
-    accountName: process.env.VIETQR_ACCOUNT_NAME || "CONG TY DEMO TAK",
-    ttlMin: Number(process.env.PAYMENT_QR_TTL_MIN || 15) || 15,
-    simulateAllowed: (process.env.PAYMENT_SIMULATE ?? "true") === "true",
-    sepayApiKey: process.env.SEPAY_WEBHOOK_API_KEY || "",
-    cassoSecureToken: process.env.CASSO_SECURE_TOKEN || "",
-    configured: !!process.env.VIETQR_ACCOUNT_NO && !!process.env.VIETQR_BANK_BIN,
+    bankBin: s.VIETQR_BANK_BIN || "970436",
+    bankName: bankNameOf(s.VIETQR_BANK_BIN || "970436"),
+    accountNo: s.VIETQR_ACCOUNT_NO || "0000000000",
+    accountName: s.VIETQR_ACCOUNT_NAME || "CONG TY DEMO TAK",
+    ttlMin: Number(s.PAYMENT_QR_TTL_MIN) || 15,
+    simulateAllowed: s.PAYMENT_SIMULATE === "true",
+    sepayApiKey: s.SEPAY_WEBHOOK_API_KEY || "",
+    cassoSecureToken: s.CASSO_SECURE_TOKEN || "",
+    configured: !!s.VIETQR_ACCOUNT_NO && !!s.VIETQR_BANK_BIN,
   };
+}
+
+/** Cấu hình thanh toán hiện hành, đọc từ bảng AppSetting (sửa ở "Tham số hệ thống"). */
+export async function paymentConfig() {
+  const { getSettings } = await import("@/lib/app-settings");
+  return buildPaymentConfig(await getSettings());
 }
 
 /** Tất cả mã ứng viên trong nội dung CK (ngân hàng hay chèn tiền tố, dấu chấm, khoảng trắng). */

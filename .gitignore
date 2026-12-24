@@ -8,3 +8,5 @@ dist
 data/faces
 logs
 next-env.d.ts
+
+dev.log

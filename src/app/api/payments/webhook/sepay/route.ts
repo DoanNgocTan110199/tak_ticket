@@ -6,7 +6,7 @@ import { logInboundWebhook } from "@/lib/webhook-log";
 /** SePay gọi khi có tiền vào. Cấu hình webhook SePay: kiểu chứng thực "API Key", URL .../api/payments/webhook/sepay */
 export async function POST(req: NextRequest) {
   const started = Date.now();
-  const cfg = paymentConfig();
+  const cfg = await paymentConfig();
   const raw = await req.text();
   const respond = async (status: number, body: Record<string, unknown>, summary: string, error?: string) => {
     await logInboundWebhook({ endpoint: "/api/payments/webhook/sepay", status, started, summary, request: raw, response: body, error });

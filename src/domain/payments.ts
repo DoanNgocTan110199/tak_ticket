@@ -36,7 +36,7 @@ export type QrInfo = {
 };
 
 async function qrInfo(p: { id: string; amount: number; transferContent: string | null; expiresAt: Date | null }, orderCode: string): Promise<QrInfo> {
-  const cfg = paymentConfig();
+  const cfg = await paymentConfig();
   const content = p.transferContent || "";
   const payload = buildVietQrPayload({ bankBin: cfg.bankBin, accountNo: cfg.accountNo, amount: p.amount, content });
   return {
@@ -67,7 +67,7 @@ export async function startVietQrPayment(orderId: string) {
     where: { orderId, method: "vietqr", status: "pending", expiresAt: { gt: new Date() } },
     orderBy: { createdAt: "desc" },
   });
-  const cfg = paymentConfig();
+  const cfg = await paymentConfig();
   const payment =
     existing ??
     (await prisma.payment.create({
@@ -174,7 +174,7 @@ export async function ingestBankTransaction(txn: IncomingBankTxn) {
   const set = (status: string, note: string | null, paymentId?: string) =>
     prisma.bankTransaction.update({ where: { id: row.id }, data: { status, note, paymentId: paymentId ?? null } });
 
-  const cfg = paymentConfig();
+  const cfg = await paymentConfig();
   if (cfg.configured && txn.accountNo && txn.accountNo !== cfg.accountNo) {
     await set("ignored", `Tài khoản nhận ${txn.accountNo} khác tài khoản cấu hình`);
     return { ok: true as const, status: "ignored", bankTransactionId: row.id };
