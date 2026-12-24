@@ -313,3 +313,28 @@ chung. Plan xây lại chia RBAC-0..7, mỗi giai đoạn PR riêng + test hai c
 - Chưa làm: enforce API tiền bạc/cấu hình (RBAC-2), scope site/quầy/ca
   (RBAC-3), maker-checker (RBAC-4), thu hồi phiên/station credential (RBAC-5),
   UI quản trị role (RBAC-6), audit chuẩn (RBAC-7).
+
+**RBAC-2 Enforce API tiền bạc/cấu hình:**
+
+- Cổng `requireAccess(req, legacyRoles, permission)` trong
+  `src/lib/rbac/policy.ts`: `legacy` chỉ role cũ (rollback), `shadow` role cũ
+  quyết định + ghi audit `rbac_shadow_deny` khi quyền mới lệch hai chiều,
+  `enforce` permission mới quyết định (role cũ chỉ là fallback suy quyền khi
+  chưa backfill). Mặc định vẫn legacy; bật enforce sau khi chạy migration +
+  `npm run db:rbac` + theo dõi shadow.
+- Đã áp cho: xác nhận thanh toán thủ công, khớp tay/xem giao dịch ngân hàng,
+  job tích hợp, hoàn/đổi vé, hủy đơn, tạo/xem đơn, thu tiền mặt/POS
+  (`payment.collect`), voucher, sản phẩm/giá, địa điểm, đại lý/hạn mức, cấu
+  hình tích hợp/secret (`integration.manage`, chỉ admin), cấu hình trạm, quản
+  lý user, báo cáo, khách hàng, audit. Role mới Quản lý điểm/Kế toán dùng được
+  ở enforce qua UserRole. Thu hẹp chủ đích: Soát cổng không còn xem danh sách
+  khách hàng (PII) ở enforce. Thu ngân giữ quyền tiền bạc tương đương hiện tại
+  tới khi tách maker-checker ở RBAC-4.
+- Catalog bổ sung `order.create`, `site.manage`, `customer.delete`.
+- Vá IDOR: đại lý/khách thiếu liên kết thấy phạm vi rỗng ở đơn/đại lý; tạo đơn
+  suy kênh + chủ đơn từ actor (khách chỉ web cho mình, đại lý chỉ kênh agent
+  của mình, thu ngân POS/kiosk không gắn agentId lấy chiết khấu), site/customer
+  gửi lên phải tồn tại.
+- Chưa làm: scope site/quầy/ca (RBAC-3), maker-checker (RBAC-4), thu hồi
+  phiên/station credential (RBAC-5), UI quản trị role (RBAC-6), audit chuẩn
+  (RBAC-7).

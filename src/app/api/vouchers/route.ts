@@ -1,17 +1,17 @@
 import { NextRequest } from "next/server";
+import { requireAccess } from "@/lib/rbac/policy";
 import { prisma } from "@/lib/db";
-import { requireRoles } from "@/lib/api-auth";
 import { fail, ok, readJson } from "@/lib/json";
 
 export async function GET(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "cashier"]);
+  const { error } = await requireAccess(req, ["admin", "cashier"], "voucher.view");
   if (error) return error;
   const items = await prisma.voucher.findMany({ orderBy: { code: "asc" } });
   return ok({ items });
 }
 
 export async function POST(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin"]);
+  const { error } = await requireAccess(req, ["admin"], "voucher.manage");
   if (error) return error;
   const body = await readJson(req);
   const code = String(body.code || "").trim().toUpperCase();

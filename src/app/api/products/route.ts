@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { requireAccess } from "@/lib/rbac/policy";
 import { prisma } from "@/lib/db";
 import { requireRoles } from "@/lib/api-auth";
 import { writeAudit, clientIp } from "@/lib/audit";
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { actor, error } = await requireRoles(req, ["admin"]);
+  const { actor, error } = await requireAccess(req, ["admin"], "product.manage");
   if (error) return error;
   const body = await readJson(req);
   const code = String(body.code || "").trim().toUpperCase();
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const { actor, error } = await requireRoles(req, ["admin"]);
+  const { actor, error } = await requireAccess(req, ["admin"], "product.manage");
   if (error) return error;
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return fail("id bắt buộc");

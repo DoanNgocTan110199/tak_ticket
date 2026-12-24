@@ -1,18 +1,18 @@
 import { NextRequest } from "next/server";
+import { requireAccess } from "@/lib/rbac/policy";
 import { prisma } from "@/lib/db";
-import { requireRoles } from "@/lib/api-auth";
 import { afterDeviceMutation } from "@/devices/tag-reader/service";
 import { fail, ok, readJson } from "@/lib/json";
 
 export async function GET(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "tech"]);
+  const { error } = await requireAccess(req, ["admin", "tech"], "settings.manage");
   if (error) return error;
   const items = await prisma.stationSetting.findMany();
   return ok({ items });
 }
 
 export async function POST(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "tech"]);
+  const { error } = await requireAccess(req, ["admin", "tech"], "settings.manage");
   if (error) return error;
   const body = await readJson(req);
   const key = String(body.key || "").trim();

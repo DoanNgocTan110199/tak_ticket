@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireRoles } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/rbac/policy";
 import { prisma } from "@/lib/db";
 import { paymentConfig } from "@/integrations/bank-webhook";
 import { misaStatus } from "@/integrations/misa/config";
@@ -7,7 +7,7 @@ import { ok } from "@/lib/json";
 
 /** Tổng quan tích hợp: cấu hình (không lộ khoá), giao dịch ngân hàng, job đồng bộ MISA. */
 export async function GET(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "cashier"]);
+  const { error } = await requireAccess(req, ["admin", "cashier"], "bank.view");
   if (error) return error;
   const sp = req.nextUrl.searchParams;
   const txnStatus = sp.get("txnStatus") || undefined;
