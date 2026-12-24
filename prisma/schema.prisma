@@ -1,0 +1,473 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Site {
+  id        String   @id @default(cuid())
+  name      String
+  timezone  String   @default("Asia/Ho_Chi_Minh")
+  status    Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  gates     DeviceGate[]
+  products  TicketProduct[]
+  users     User[]
+  orders    Order[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  name         String
+  /// admin | cashier | agent | operator | tech | customer
+  role         String
+  siteId       String?
+  site         Site?    @relation(fields: [siteId], references: [id])
+  agentId      String?
+  agent        Agent?   @relation(fields: [agentId], references: [id])
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id])
+  mfaEnabled   Boolean  @default(false)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  auditLogs    AuditLog[]
+  orders       Order[]  @relation("CashierOrders")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  at        DateTime @default(now())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  detailJson String?
+  ip        String?
+
+  @@index([at])
+  @@index([entity, at])
+}
+
+model StationSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model DeviceGate {
+  id        String       @id
+  siteId    String?
+  site      Site?        @relation(fields: [siteId], references: [id])
+  name      String
+  areaCode  String?
+  status    Int          @default(1)
+  syncedAt  DateTime     @default(now())
+  lanes     DeviceLane[]
+}
+
+model DeviceLane {
+  id                 String      @id
+  name               String
+  gateId             String?
+  gate               DeviceGate? @relation(fields: [gateId], references: [id])
+  /// 1 = Entry, 2 = Exit
+  laneType           Int         @default(1)
+  /// pedestrian | turnstile | door
+  laneKind           String      @default("pedestrian")
+  controllerDeviceId String?
+  reader             String?
+  door               Int         @default(0)
+  faceBoxId          String?
+  status             Int         @default(1)
+  sortOrder          Int         @default(0)
+  syncedAt           DateTime    @default(now())
+}
+
+model DeviceController {
+  id         String   @id
+  name       String
+  ipAddress  String
+  port       Int      @default(8000)
+  serialNo   String?
+  /// TAK.01 | VHB.01
+  deviceType String   @default("TAK.01")
+  oemCode    Int      @default(23456)
+  status     Int      @default(1)
+  syncedAt   DateTime @default(now())
+}
+
+model DeviceFaceBox {
+  id         String   @id
+  name       String
+  ipAddress  String
+  port       Int      @default(80)
+  username   String   @default("admin")
+  password   String   @default("")
+  deviceId   String?
+  status     Int      @default(1)
+  syncedAt   DateTime @default(now())
+}
+
+model TicketProduct {
+  id               String      @id @default(cuid())
+  siteId           String?
+  site             Site?       @relation(fields: [siteId], references: [id])
+  code             String      @unique
+  name             String
+  /// single | multi | pass | combo
+  kind             String      @default("single")
+  maxUses          Int         @default(1)
+  validDays        Int         @default(1)
+  allowReentry     Boolean     @default(false)
+  price            Int         @default(0)
+  capacityPerSlot  Int         @default(0)
+  /// JSON string[] gate ids; empty = all
+  allowedGateIds   String      @default("[]")
+  active           Boolean     @default(true)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  prices           PriceRule[]
+  items            OrderItem[]
+  tickets          Ticket[]
+}
+
+model PriceRule {
+  id        String        @id @default(cuid())
+  productId String
+  product   TicketProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// pos | web | kiosk | agent | any
+  channel   String        @default("any")
+  /// any | weekday | weekend
+  dayType   String        @default("any")
+  fromTime  String?
+  toTime    String?
+  price     Int
+}
+
+model Voucher {
+  id            String    @id @default(cuid())
+  code          String    @unique
+  /// percent | fixed
+  discountType  String
+  discountValue Int
+  maxUses       Int       @default(0)
+  usedCount     Int       @default(0)
+  minOrder      Int       @default(0)
+  validFrom     DateTime?
+  validTo       DateTime?
+  active        Boolean   @default(true)
+}
+
+model InventoryHold {
+  id        String   @id @default(cuid())
+  productId String
+  useDate   String
+  qty       Int
+  orderId   String?
+  expiresAt DateTime
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([productId, useDate])
+}
+
+model Customer {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  phone         String?
+  email         String?
+  memberNo      String?  @unique
+  memberActive  Boolean  @default(true)
+  faceMarker    String?
+  cardCode      String?
+  walletBalance Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  orders        Order[]
+  tickets       Ticket[]
+  users         User[]
+}
+
+model Agent {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  name            String
+  contact         String?
+  /// pending | approved | suspended
+  status          String   @default("pending")
+  creditLimit     Int      @default(0)
+  creditUsed      Int      @default(0)
+  discountPercent Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  orders          Order[]
+  users           User[]
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  code        String      @unique
+  siteId      String?
+  site        Site?       @relation(fields: [siteId], references: [id])
+  /// pos | web | kiosk | agent
+  channel     String
+  /// draft | pending_payment | paid | issued | cancelled | refunded
+  status      String      @default("draft")
+  customerId  String?
+  customer    Customer?   @relation(fields: [customerId], references: [id])
+  agentId     String?
+  agent       Agent?      @relation(fields: [agentId], references: [id])
+  cashierId   String?
+  cashier     User?       @relation("CashierOrders", fields: [cashierId], references: [id])
+  voucherCode String?
+  subtotal    Int         @default(0)
+  discount    Int         @default(0)
+  total       Int         @default(0)
+  useDate     String?
+  note        String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  items       OrderItem[]
+  payments    Payment[]
+  tickets     Ticket[]
+  invoices    Invoice[]
+  refunds     RefundRequest[]
+}
+
+model OrderItem {
+  id        String        @id @default(cuid())
+  orderId   String
+  order     Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   TicketProduct @relation(fields: [productId], references: [id])
+  qty       Int
+  unitPrice Int
+  amount    Int
+}
+
+model Payment {
+  id               String            @id @default(cuid())
+  orderId          String
+  order            Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// cash | pos | vietqr | agent_credit | simulated
+  method           String
+  /// pending | success | failed | expired | refunded
+  status           String            @default("pending")
+  amount           Int
+  providerRef      String?
+  /// Nội dung chuyển khoản duy nhất dùng để khớp giao dịch ngân hàng (VietQR)
+  transferContent  String?           @unique
+  expiresAt        DateTime?
+  /// manual | webhook | simulate — cách thanh toán được xác nhận
+  confirmedBy      String?
+  note             String?
+  paidAt           DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @default(now()) @updatedAt
+  bankTransactions BankTransaction[]
+
+  @@index([status, expiresAt])
+}
+
+/// Giao dịch tiền vào nhận từ webhook ngân hàng (SePay / Casso / giả lập)
+model BankTransaction {
+  id           String    @id @default(cuid())
+  /// sepay | casso | simulate | manual
+  provider     String
+  externalId   String
+  accountNo    String?
+  amount       Int
+  content      String
+  transactedAt DateTime
+  /// matched | unmatched | amount_mismatch | late | ignored
+  status       String    @default("unmatched")
+  paymentId    String?
+  payment      Payment?  @relation(fields: [paymentId], references: [id])
+  note         String?
+  raw          String?
+  createdAt    DateTime  @default(now())
+
+  @@unique([provider, externalId])
+  @@index([status, createdAt])
+}
+
+/// Hàng đợi đồng bộ ra hệ thống ngoài (MISA meInvoice / AMIS Kế toán), có retry
+model IntegrationJob {
+  id            String    @id @default(cuid())
+  /// meinvoice_publish | amis_sale | amis_refund
+  kind          String
+  /// Khoá chống tạo trùng job, vd "amis_sale:<orderId>"
+  dedupeKey     String    @unique
+  orderId       String?
+  refId         String?
+  /// pending | running | success | failed | cancelled
+  status        String    @default("pending")
+  attempts      Int       @default(0)
+  maxAttempts   Int       @default(8)
+  nextAttemptAt DateTime  @default(now())
+  externalId    String?
+  lastError     String?
+  payload       String?
+  response      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+  doneAt        DateTime?
+
+  @@index([status, nextAttemptAt])
+}
+
+model Ticket {
+  id         String        @id @default(cuid())
+  ticketCode String        @unique
+  orderId    String
+  order      Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId  String
+  product    TicketProduct @relation(fields: [productId], references: [id])
+  customerId String?
+  customer   Customer?     @relation(fields: [customerId], references: [id])
+  /// issued | partial | used | cancelled | expired | exchanged
+  status     String        @default("issued")
+  validFrom  DateTime
+  validTo    DateTime
+  maxUses    Int           @default(1)
+  usedCount  Int           @default(0)
+  allowReentry Boolean     @default(false)
+  qrPayload  String
+  issuedAt   DateTime      @default(now())
+  usages     TicketUsage[]
+  exchangesFrom Exchange[] @relation("OldTicket")
+  exchangesTo   Exchange[] @relation("NewTicket")
+}
+
+model TicketUsage {
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  at         DateTime @default(now())
+  laneId     String
+  gateId     String?
+  result     String
+  reason     String?
+  deviceId   String?
+
+  @@index([ticketId, at])
+}
+
+model AccessEvent {
+  id             String   @id @default(cuid())
+  at             DateTime @default(now())
+  laneId         String
+  gateId         String?
+  direction      String?
+  ticketCode     String?
+  credential     String?
+  result         String
+  reason         String?
+  barrierOpened  Boolean  @default(false)
+  deviceId       String?
+  metaJson       String?
+
+  @@index([at])
+  @@index([laneId, at])
+}
+
+model RefundRequest {
+  id         String    @id @default(cuid())
+  orderId    String
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticketId   String?
+  status     String    @default("pending")
+  amount     Int
+  reason     String?
+  decidedBy  String?
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model Exchange {
+  id           String   @id @default(cuid())
+  oldTicketId  String
+  oldTicket    Ticket   @relation("OldTicket", fields: [oldTicketId], references: [id])
+  newTicketId  String?
+  newTicket    Ticket?  @relation("NewTicket", fields: [newTicketId], references: [id])
+  extraAmount  Int      @default(0)
+  status       String   @default("done")
+  createdAt    DateTime @default(now())
+}
+
+model Invoice {
+  id           String    @id @default(cuid())
+  orderId      String
+  order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Số nội bộ; số hoá đơn thật do MISA cấp nằm ở invoiceNo
+  number       String    @unique
+  /// stub | misa
+  provider     String    @default("stub")
+  taxCode      String?
+  buyerName    String?
+  buyerEmail   String?
+  /// pending | issued | failed | needs_adjustment | adjusted
+  status       String    @default("issued")
+  series       String?
+  invoiceNo    String?
+  /// Mã giao dịch / RefID phía MISA
+  externalId   String?
+  lookupCode   String?
+  amountBeforeVat Int     @default(0)
+  vatRate      Int       @default(0)
+  vatAmount    Int       @default(0)
+  totalAmount  Int       @default(0)
+  error        String?
+  issuedAt     DateTime  @default(now())
+}
+
+model NotificationLog {
+  id          String   @id @default(cuid())
+  channel     String
+  toAddr      String
+  subject     String?
+  body        String
+  status      String
+  relatedType String?
+  relatedId   String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model OfflineQueue {
+  id          String    @id @default(cuid())
+  kind        String
+  payloadJson String
+  status      String    @default("pending")
+  error       String?
+  createdAt   DateTime  @default(now())
+  syncedAt    DateTime?
+
+  @@index([status, createdAt])
+}
+
+model WebhookCallLog {
+  id           String   @id @default(cuid())
+  direction    String
+  endpoint     String
+  method       String   @default("POST")
+  statusCode   Int?
+  durationMs   Int?
+  summary      String?
+  requestBody  String?
+  responseBody String?
+  error        String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}

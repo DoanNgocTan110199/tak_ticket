@@ -1,0 +1,192 @@
+# SRS — TAK Ticket
+
+Đặc tả phần mềm. Baseline nghiệm thu. Mọi thay đổi phạm vi cập nhật tài liệu này trước khi sửa code.
+
+## 1. Kiến trúc
+
+- Stack: Next.js (App Router), Prisma, SQLite (máy trạm / dev), TypeScript.
+- Trung tâm và máy trạm cổng dùng cùng codebase; máy trạm bật `STATION_MODE=gate`.
+- Driver phần cứng tái sử dụng mô hình `x-parking-special`: Gate, Lane, FaceBox CGI, TAK.01 TCP, VHB.01.
+
+```
+Kênh (POS/Web/Kiosk/Agent)
+        ↓
+Order → Payment → Ticket
+        ↓
+Lane (QR / FaceBox DeviceID) → validate atomic → TAK/VHB open
+        ↓
+AccessEvent + TicketUsage → Reconciliation
+```
+
+## 2. Máy trạng thái
+
+### Order
+
+`draft` → `pending_payment` → `paid` → `issuing` → `issued` → (`cancelled` | `refunded`)
+
+- `draft`: chưa chốt, giữ chỗ tạm (nếu có tồn).
+- `pending_payment`: chờ cổng thanh toán / POS.
+- `paid`: đủ điều kiện phát hành (tiền về hoặc công nợ duyệt).
+- `issuing`: một tiến trình đã giành quyền phát hành (webhook ngân hàng và màn hình thu ngân có thể gọi cùng lúc); kẹt quá 2 phút thì được giành lại.
+- `issued`: đã sinh Ticket.
+- `cancelled`: hủy khi chưa thu tiền (hoặc hết hạn chờ chuyển khoản).
+- `refunded`: huỷ đơn đã thu tiền — tự tạo `RefundRequest` + Payment `refunded` + chứng từ hoàn sang MISA.
+
+### Payment
+
+`pending` → `success` | `failed` | `expired` → (optional) `refunded`
+
+Không phát hành vé nếu payment không `success` (trừ kênh `agent_credit` khi hạn mức còn).
+
+Phương thức: `cash`, `pos`, `vietqr`, `agent_credit`, `simulated` (demo). `confirmedBy` = `webhook` | `simulate` | `manual`.
+Khách hàng chỉ được dùng `vietqr` (và `simulated` khi bật demo); đại lý thêm `agent_credit`; chỉ thu ngân/admin được ghi nhận `cash`/`pos`.
+
+### Ticket
+
+`issued` → `partial` → `used` → (`cancelled` | `expired` | `exchanged`)
+
+- `issued`: chưa dùng.
+- `partial`: vé nhiều lượt, đã dùng một phần.
+- `used`: hết lượt.
+- `cancelled`: khóa do hủy/hoàn.
+- `expired`: quá hạn.
+- `exchanged`: vô hiệu vì đổi vé.
+
+## 3. Quy tắc sản phẩm và giá
+
+- Loại: `single` (1 lượt), `multi` (N lượt), `pass` (khung ngày, ra vào lại nếu `allowReentry`), `combo`.
+- Giá niêm yết trên sản phẩm; `PriceRule` ghi đè theo kênh / ngày thường-cuối tuần / khung giờ.
+- Voucher: `percent` hoặc `fixed`, kiểm tra hạn dùng, số lần, đơn tối thiểu.
+- Tồn / sức chứa: `capacityPerSlot` theo ngày sử dụng. Giữ chỗ `InventoryHold` khi tạo đơn; hết hạn `holdTtlSec` (mặc định 300s) thì nhả; thanh toán thành công chuyển hold thành sold.
+
+## 4. Quy tắc cổng (P06)
+
+| Tình huống | Điều kiện | Hành động |
+|---|---|---|
+| Vé hợp lệ | Còn hiệu lực, đúng cổng/khu, còn lượt, chưa hủy | Allow, ghi lượt, mở cửa |
+| Đã dùng | Vé một lần đã ghi nhận | Deny `already_used` |
+| Hết hạn / hủy | Ngoài hạn hoặc cancelled | Deny `expired` / `cancelled` |
+| Sai cổng | `allowedGateIds` không chứa cổng này | Deny `wrong_gate` |
+| Mã không tồn tại | Không tìm thấy ticketCode | Deny `not_found` |
+| Mất kết nối | Không gọi được trung tâm | Offline theo P11: cache vé đã tải; hàng đợi sự kiện |
+| Mở cửa thất bại | Vé hợp lệ nhưng TAK lỗi | Ghi `open_failed`, không trừ lượt lần hai nếu retry cùng eventId |
+
+Xác thực dùng transaction SQLite: `UPDATE Ticket SET usedCount = usedCount + 1 WHERE id=? AND usedCount < maxUses AND status IN ('issued','partial')`. Nếu 0 hàng → Deny.
+
+Cửa sổ chống quét trùng: cùng `ticketCode` + `laneId` trong 2500ms → `deduped`, không ghi lượt mới.
+
+## 5. Phân quyền
+
+| Tài nguyên | admin | cashier | agent | operator | tech | customer |
+|---|---|---|---|---|---|---|
+| Cấu hình hệ thống / sản phẩm | RW | R | — | — | R thiết bị | — |
+| POS bán vé | RW | RW | — | — | — | — |
+| Portal đại lý | R | — | RW hạn mức | — | — | — |
+| Website đặt vé | — | — | — | — | — | RW |
+| Soát vé / mở tay | RW | — | — | RW | mở thử | — |
+| CRUD thiết bị | RW | — | — | — | RW | — |
+| Báo cáo toàn hệ thống | RW | quầy mình | đại lý mình | cổng | nhật ký TB | vé mình |
+| MFA | bắt buộc | tùy site | — | — | bắt buộc | — |
+
+Audit log: mọi mutation ghi `AuditLog` (user, action, entity, id, ip, payload tóm tắt).
+
+## 6. Hiệu năng cổng
+
+- Xác thực local (máy trạm) P95 < 300ms, P99 < 800ms.
+- Mở cửa TAK sau Allow P95 < 500ms.
+- Không phụ thuộc vòng mạng dài tới cổng thanh toán khi soát vé.
+
+## 7. Tích hợp
+
+| Hệ thống | Hợp đồng |
+|---|---|
+| Chuyển khoản VietQR | Xem 7.1 |
+| SMS / Email | Adapter `Notifier`; mặc định ghi `NotificationLog` (không gửi ngoài nếu thiếu key) |
+| MISA meInvoice / AMIS Kế toán | Xem 7.2 |
+| FaceBox webhook | `POST /api/face/parking/Snap\|Verify\|card\|WGCard` — map DeviceID → làn → validate ticket hoặc hội viên |
+| TAK TCP | Heartbeat cmd 86, OpenDoor 44, CloseDoor 46, card event 83 |
+| VHB | TCP text Open/Close |
+
+### 7.1 Thanh toán chuyển khoản VietQR
+
+1. `POST /api/orders/:id/pay {method:"vietqr"}` tạo Payment `pending` với nội dung CK duy nhất `TAK` + 8 ký tự (bỏ ký tự dễ nhầm), hạn `PAYMENT_QR_TTL_MIN` (mặc định 15 phút), trả mã VietQR chuẩn EMVCo/Napas (có số tiền + nội dung, CRC16-CCITT).
+2. Ngân hàng báo tiền vào qua webhook SePay (`Authorization: Apikey …`) hoặc Casso (`Secure-Token`). Không cấu hình khoá → 503; sai khoá → 401.
+3. Chống trùng theo (`provider`, `externalId`) — webhook gửi lại không phát hành vé lần hai.
+4. Khớp: chuẩn hoá nội dung (bỏ dấu cách/chấm ngân hàng chèn), tìm mã `TAK…`; tài khoản nhận phải khớp `VIETQR_ACCOUNT_NO` khi đã cấu hình.
+
+| Kết quả `BankTransaction` | Điều kiện | Xử lý |
+|---|---|---|
+| `matched` | Đúng mã, đủ tiền (thừa ghi chú) | Payment `success` → phát hành vé → job MISA |
+| `amount_mismatch` | Đúng mã, thiếu tiền | Không phát hành; kế toán xử lý |
+| `late` | Phiên hết hạn / đơn đã huỷ / đã trả bằng cách khác | Khớp tay (mở lại đơn) hoặc hoàn tiền |
+| `duplicate` | Đơn đã thanh toán trước đó | Hoàn tiền cho khách |
+| `unmatched` | Không có mã | Khớp tay theo mã đơn ở trang "Thanh toán & MISA" |
+| `ignored` | Sai tài khoản / không phải tiền bán vé | Ghi chú lý do |
+
+5. Worker nền (`INTEGRATION_WORKER_SEC`, mặc định 15s) hết hạn phiên quá giờ; đơn không còn phiên hợp lệ → `cancelled`, nhả tồn.
+6. Thu ngân có thể "Xác nhận thủ công" (bắt buộc ghi chú, ghi audit) khi đã kiểm tra sao kê nhưng webhook không về.
+7. `PAYMENT_SIMULATE=true` hiện nút "Giả lập tiền về" — chạy đúng luồng webhook; tắt khi vận hành thật.
+
+### 7.2 MISA (meInvoice + AMIS Kế toán)
+
+- `MISA_MODE`: `simulate` (mặc định, chạy trọn luồng, trả mã giả) | `live` | `off`.
+- Đơn `issued` → job `meinvoice_publish` (hoá đơn điện tử) + `amis_sale` (chứng từ bán hàng). Hoàn vé / huỷ đơn đã thu → job `amis_refund`, hoá đơn chuyển `needs_adjustment` (lập HĐ điều chỉnh/thay thế trên meInvoice).
+- Hàng đợi `IntegrationJob`: khoá chống trùng `dedupeKey`, thử lại sau 1, 5, 15, 60, 180, 360, 720 phút, tối đa 8 lần; job `running` quá 5 phút được trả về hàng đợi; admin "Thử lại" / "Huỷ" trên UI.
+- Số liệu: giá vé đã gồm VAT (`VAT_RATE`, mặc định 10%) → tiền trước thuế = round(giá / (1 + VAT)); giảm giá voucher/đại lý phân bổ theo tỷ lệ dòng, dòng cuối nhận phần dư làm tròn; tổng hoá đơn luôn bằng tổng đơn. Số tiền bằng chữ tiếng Việt.
+- Hạch toán AMIS: bán hàng Nợ 1111 (tiền mặt) / 1121 (CK, POS) / 131 (công nợ đại lý) — Có 5113, Có 33311; hoàn tiền Nợ 5213 + 33311 — Có TK đã thu. Tài khoản cấu hình qua `MISA_ACC_*`.
+- Mọi lời gọi MISA ghi `WebhookCallLog` (outbound) với mật khẩu/khoá được che.
+- **Trước khi bật `live`**: đối chiếu URL, tên trường payload và `voucher_type` với tài liệu tích hợp MISA cấp cho doanh nghiệp; chạy thử trên môi trường test.
+
+### 7.3 Đối soát bổ sung
+
+`/api/reports/reconciliation` cảnh báo: giao dịch ngân hàng cần xử lý, Payment VietQR `success` không có giao dịch đối ứng, đơn kẹt `issuing`, job MISA lỗi hết lượt, hoá đơn lỗi / chờ MISA quá 1 giờ / cần điều chỉnh.
+
+## 8. Bảo mật
+
+- Mật khẩu: scrypt + salt.
+- Cookie phiên httpOnly.
+- API mutation: phiên đăng nhập hoặc `X-Station-Token`.
+- FaceBox webhook không yêu cầu token (thiết bị OEM), chỉ nhận từ mạng nội bộ khuyến nghị.
+- Rate limit API bán vé / soát vé.
+- Không trả password thiết bị trên API công khai.
+- `SIMULATE_DEVICES` chỉ bật khi test.
+
+## 9. API chính
+
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/auth/login` | Đăng nhập |
+| POST | `/api/auth/logout` | Đăng xuất |
+| GET | `/api/auth/me` | Phiên hiện tại |
+| CRUD | `/api/sites` `/api/users` `/api/products` `/api/vouchers` `/api/customers` `/api/agents` | Danh mục |
+| POST | `/api/orders` | Tạo đơn + giữ chỗ |
+| POST | `/api/orders/:id/pay` | Thanh toán → phát hành vé; `vietqr` trả `{pending, qr}` |
+| POST | `/api/orders/:id/cancel` | Hủy (đơn đã thu → hoàn); `onlyUnpaid` để chỉ huỷ đơn chưa thu |
+| GET | `/api/payments/:id` | Trạng thái phiên chuyển khoản + vé đã phát hành |
+| POST | `/api/payments/:id/simulate` | Giả lập tiền về (khi `PAYMENT_SIMULATE=true`) |
+| POST | `/api/payments/:id/confirm` | Xác nhận thủ công (thu ngân/admin, bắt buộc ghi chú) |
+| POST | `/api/payments/webhook/sepay` · `/casso` | Webhook ngân hàng (công khai, xác thực bằng khoá) |
+| GET | `/api/integrations` | Cấu hình, giao dịch ngân hàng, job MISA |
+| POST | `/api/integrations/bank-transactions/:id` | `match {orderCode}` / `ignore {note}` |
+| POST | `/api/integrations/jobs/:id` · `/jobs/run` | Thử lại / huỷ job; chạy hàng đợi ngay |
+| POST | `/api/tickets/:code/refund` | Hoàn |
+| POST | `/api/tickets/:code/exchange` | Đổi |
+| POST | `/api/gate/validate` | Soát vé (server quyết định) |
+| POST | `/api/lane/barrier` | Mở/đóng tay |
+| GET/POST | `/api/crud/gates\|lanes\|controllers\|faceboxes` | P11 |
+| POST | `/api/face/parking/*` | Webhook FaceBox |
+| GET | `/api/reports/summary` | Đối soát nhanh |
+| GET | `/api/reports/reconciliation` | Order–Payment–Ticket–Usage |
+| POST | `/api/offline/sync` | Đồng bộ hàng đợi offline |
+| POST | `/api/notify/test` | Thử SMS/Email adapter |
+
+## 10. Offline cổng
+
+1. Máy trạm định kỳ kéo danh sách vé `issued/partial` còn hạn (không kèm PII thừa).
+2. Khi mất mạng: validate trên cache; ghi `OfflineQueue`.
+3. Khi có mạng: đẩy hàng đợi; xung đột (vé đã used trên trung tâm) → giữ Deny tại trung tâm, ghi `conflict`.
+4. Không Allow offline với vé `single` nếu cache đánh dấu đã used local.
+
+## 11. Tiêu chí nghiệm thu tổng
+
+Xem từng nhóm trong [processes.md](./processes.md) mục Acceptance.
