@@ -35,7 +35,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
 
 const PROTECTED_ROUTES = [
   "agents", "app-settings", "approvals/[id]/decide", "approvals", "audit",
-  "auth/change-password", "auth/me", "counters",
+  "auth/change-password", "auth/me", "auth/profile", "counters",
   "crud/controllers", "crud/faceboxes", "crud/gates", "crud/lanes",
   "customers", "events", "gate/validate",
   "integrations/bank-transactions/[id]", "integrations/jobs/[id]", "integrations/jobs/run", "integrations",
