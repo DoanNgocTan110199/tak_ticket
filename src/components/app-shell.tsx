@@ -3,6 +3,7 @@
 import {
   Barricade,
   ChartBar,
+  CheckCircle,
   CashRegister,
   Desktop,
   Gear,
@@ -38,6 +39,7 @@ const NAV: { href: string; label: string; roles: string[]; icon: React.ElementTy
   { href: "/agents", label: "Đại lý", roles: ["admin", "agent"], icon: Handshake },
   { href: "/devices", label: "Thiết bị", roles: ["admin", "tech"], icon: HardDrives },
   { href: "/reports", label: "Báo cáo", roles: ["admin", "cashier", "agent"], icon: ChartBar },
+  { href: "/approvals", label: "Chờ duyệt", roles: ["admin", "cashier"], icon: CheckCircle },
   { href: "/integrations", label: "Thanh toán & MISA", roles: ["admin", "cashier"], icon: Plugs },
   { href: "/settings", label: "Cài đặt", roles: ["admin", "tech"], icon: Gear },
   { href: "/app-settings", label: "Tham số hệ thống", roles: ["admin"], icon: Sliders },

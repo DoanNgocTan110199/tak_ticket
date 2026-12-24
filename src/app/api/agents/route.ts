@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireAccess } from "@/lib/rbac/policy";
+import { requireAccess, rbacMode } from "@/lib/rbac/policy";
+import { makerCheckerGate } from "@/domain/approvals";
 import { prisma } from "@/lib/db";
 import { writeAudit, clientIp } from "@/lib/audit";
 import { fail, ok, readJson } from "@/lib/json";
@@ -16,11 +17,34 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { error } = await requireAccess(req, ["admin"], "agent.credit_manage");
+  const { actor, error } = await requireAccess(req, ["admin"], "approval.request");
   if (error) return error;
   const body = await readJson(req);
   const code = String(body.code || "").trim().toUpperCase();
   if (!code) return fail("code bắt buộc");
+  // RBAC-4: tạo mới/sửa hạn mức trên ngưỡng phải duyệt 2 bước ở enforce.
+  const existing = await prisma.agent.findUnique({ where: { code } });
+  const newLimit = Number(body.creditLimit ?? 0);
+  const delta = existing ? Math.abs(newLimit - existing.creditLimit) : newLimit;
+  const reason = String(body.reason || "").trim();
+  if (rbacMode() === "enforce" && delta > 0 && reason.length < 3) {
+    return fail("Lý do điều chỉnh hạn mức bắt buộc (tối thiểu 3 ký tự)");
+  }
+  const gate = await makerCheckerGate(actor!, {
+    kind: "agent_credit",
+    amount: delta,
+    siteId: null,
+    entityKey: `agent:${code}`,
+    summary: `${existing ? "Sửa" : "Tạo"} đại lý ${code} — hạn mức ${newLimit.toLocaleString("vi-VN")}đ`,
+    payload: {
+      code, name: body.name, contact: body.contact, status: body.status,
+      creditLimit: newLimit, discountPercent: Number(body.discountPercent ?? 0), reason,
+    },
+    reason: reason || "Điều chỉnh đại lý/hạn mức",
+  }, clientIp(req));
+  if (gate.action === "approval") {
+    return ok({ ok: true, approvalRequired: true, approval: gate.approval, message: "Đã gửi đề xuất đại lý/hạn mức, chờ người khác duyệt" }, 202);
+  }
   const item = await prisma.agent.upsert({
     where: { code },
     create: {
@@ -39,6 +63,7 @@ export async function POST(req: NextRequest) {
       discountPercent: Number(body.discountPercent ?? 0),
     },
   });
+  await writeAudit({ actor, action: "agent_upsert", entity: "Agent", entityId: item.id, ip: clientIp(req), detail: { code, creditLimit: newLimit } });
   return ok({ ok: true, item });
 }
 

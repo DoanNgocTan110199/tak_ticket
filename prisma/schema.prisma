@@ -21,6 +21,7 @@ model Site {
   userRoles UserRole[]
   counters  Counter[]
   shifts    Shift[]
+  approvals ApprovalRequest[]
 }
 
 model User {
@@ -52,6 +53,8 @@ model User {
   orders       Order[]  @relation("CashierOrders")
   userRoles    UserRole[]
   shifts       Shift[]
+  approvalsRequested ApprovalRequest[] @relation("ApprovalRequester")
+  approvalsDecided   ApprovalRequest[] @relation("ApprovalDecider")
 }
 
 /// RBAC-1 (plan xây lại phân quyền 24/12/2026): permission catalog module.action,
@@ -590,4 +593,38 @@ model Shift {
 
   @@index([cashierId, status])
   @@index([siteId, openedAt])
+}
+
+/// RBAC-4: đề xuất duyệt 2 bước (maker-checker) cho việc tiền bạc nhạy cảm.
+/// Đề xuất chưa duyệt không đổi trạng thái vé/tiền; duyệt xong mới thực thi đúng một lần.
+model ApprovalRequest {
+  id             String    @id @default(cuid())
+  /// ticket_refund | ticket_exchange | payment_confirm_manual | bank_match | agent_credit
+  kind           String
+  /// pending | processing | approved | rejected | expired | failed
+  status         String    @default("pending")
+  siteId         String?
+  site           Site?     @relation(fields: [siteId], references: [id])
+  /// Số tiền liên quan (đ) dùng so ngưỡng duyệt
+  amount         Int       @default(0)
+  /// Khoá đối tượng để chống trùng đề xuất đang chờ, vd refund:<mã vé>
+  entityKey      String
+  /// Mô tả nghiệp vụ cho màn chờ duyệt, không phơi ID kỹ thuật
+  summary        String
+  payloadJson    String
+  reason         String
+  requestedById  String
+  requestedBy    User      @relation("ApprovalRequester", fields: [requestedById], references: [id])
+  decidedById    String?
+  decidedBy      User?     @relation("ApprovalDecider", fields: [decidedById], references: [id])
+  decisionReason String?
+  decidedAt      DateTime?
+  expiresAt      DateTime
+  resultJson     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([entityKey, status])
+  @@index([requestedById, createdAt])
 }

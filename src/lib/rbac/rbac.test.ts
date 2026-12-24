@@ -104,7 +104,10 @@ test("legacy giữ hành vi cũ, shadow không chặn nhưng ghi audit, enforce 
   assert.equal(res.error?.status, 403);
   assert.equal(await prisma.auditLog.count(), before, "enforce chặn không ghi dữ liệu nghiệp vụ");
 
+  // RBAC-4: thu ngân không còn payment.confirm_manual, chỉ approval.request.
   res = await policy.requirePermission(await reqFor(cashier), "payment.confirm_manual");
+  assert.equal(res.error?.status, 403);
+  res = await policy.requirePermission(await reqFor(cashier), "approval.request");
   assert.equal(res.error, null);
   delete process.env.RBAC_MODE;
 });

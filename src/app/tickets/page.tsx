@@ -26,11 +26,23 @@ export default function TicketsPage() {
   }, []);
 
   async function act(code: string, kind: "refund" | "exchange") {
-    if (kind === "refund" && !window.confirm(`Hoàn vé ${code}? Thao tác này không thể hoàn tác.`)) return;
+    const reason = window.prompt(kind === "refund" ? `Lý do hoàn vé ${code}` : `Lý do đổi vé ${code}`);
+    if (!reason || reason.trim().length < 3) {
+      setMsg({ kind: "error", text: "Cần ghi lý do hoàn/đổi vé (tối thiểu 3 ký tự)" });
+      return;
+    }
     setBusy(code + kind);
-    const r = await api(`/api/tickets/${code}/${kind}`, { body: kind === "exchange" ? { newProductId: exProduct } : {} });
+    const r = await api<{ approvalRequired?: boolean; message?: string }>(`/api/tickets/${code}/${kind}`, {
+      body: kind === "exchange" ? { newProductId: exProduct, reason: reason.trim() } : { reason: reason.trim() },
+    });
     setBusy(null);
-    setMsg(r.ok === false ? { kind: "error", text: r.error || "Thao tác thất bại" } : { kind: "success", text: kind === "refund" ? `Đã hoàn vé ${code}` : `Đã đổi vé ${code}` });
+    setMsg(
+      r.ok === false
+        ? { kind: "error", text: r.error || "Thao tác thất bại" }
+        : r.approvalRequired
+          ? { kind: "success", text: r.message || "Đã gửi đề xuất, chờ quản lý duyệt ở mục Chờ duyệt" }
+          : { kind: "success", text: kind === "refund" ? `Đã hoàn vé ${code}` : `Đã đổi vé ${code}` },
+    );
     await load();
   }
 
