@@ -448,3 +448,20 @@ chung. Plan xây lại chia RBAC-0..7, mỗi giai đoạn PR riêng + test hai c
 - Ngoài RBAC còn lại: GĐ3 email thật/combo sinh vé thành phần, GĐ4 xuất
   Excel/sao lưu/giám sát, P11 thiết bị thật (gồm xác thực nguồn FaceBox
   webhook và tắt token trạm dùng chung cũ theo ngày Đoàn chốt).
+
+**Màn hình Quản lý người dùng + Hồ sơ (24/12/2026, Đoàn phát hiện thiếu UI):**
+
+- `/users` (quyền `user.manage`): danh sách tài khoản kèm vai trò/phạm vi
+  site/quầy/làn, tìm kiếm/lọc vai trò/trạng thái/địa điểm; tạo nhân viên
+  chọn vai trò RBAC + phạm vi, mật khẩu tạm hiện một lần + sao chép, bắt
+  đổi lần đầu; khóa/mở khóa, đặt lại mật khẩu (một lần), đặt lại MFA, đổi
+  vai trò/phạm vi chính; xác nhận trước thao tác nhạy cảm, chặn tự
+  khóa/đổi vai trò mình và khóa quản trị cuối.
+- `/profile` Hồ sơ của tôi (bấm tên ở góc tài khoản hoặc menu): họ tên,
+  tên đăng nhập, vai trò/phạm vi, trạng thái MFA; sửa họ tên (schema User
+  chưa có email/số điện thoại), đổi mật khẩu, tự bật/tắt MFA (vai trò bắt
+  buộc admin/tech không tự tắt), đăng xuất; không tự nâng quyền.
+- API bổ sung: `GET /api/users` kèm assignments/roles/sites/counters/lanes,
+  `POST /api/users` action `reset_password`/`reset_mfa` + tạo/đổi bằng
+  `roleId` kèm scope; `GET/PATCH/POST /api/auth/profile`. Audit mọi thay đổi,
+  không trả hash/mật khẩu.

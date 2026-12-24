@@ -43,6 +43,7 @@ const NAV: { href: string; label: string; roles: string[]; permission?: string; 
   { href: "/integrations", label: "Thanh toán & MISA", roles: ["admin", "cashier"], permission: "bank.view", icon: Plugs },
   { href: "/settings", label: "Cài đặt", roles: ["admin", "tech"], permission: "settings.manage", icon: Gear },
   { href: "/app-settings", label: "Tham số hệ thống", roles: ["admin"], permission: "settings.manage", icon: Sliders },
+  { href: "/users", label: "Người dùng", roles: ["admin"], permission: "user.manage", icon: Users },
   { href: "/roles", label: "Phân quyền", roles: ["admin"], permission: "role.manage", icon: Users },
 ];
 
@@ -167,9 +168,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Ticket size={22} weight="fill" aria-hidden="true" style={{ color: "var(--color-accent-text)" }} />
             TAK Ticket
           </div>
-          <div className="muted text-sm mt-1">
+          <Link href="/profile" className="muted text-sm mt-1 block" title="Hồ sơ của tôi">
             {me.name === (ROLE_LABEL[me.role] ?? me.role) ? me.name : `${me.name} · ${ROLE_LABEL[me.role] ?? me.role}`}
-          </div>
+          </Link>
         </div>
         <nav aria-label="Điều hướng chính" className="flex flex-col gap-1">
           {nav.map((n) => {
@@ -184,6 +185,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto pt-4 flex flex-col gap-1">
+          <Link href="/profile" className="nav-link">
+            <Users size={20} aria-hidden="true" />
+            Hồ sơ của tôi
+          </Link>
           <Link href="/shop" className="nav-link">
             <Storefront size={20} aria-hidden="true" />
             Cửa hàng website
