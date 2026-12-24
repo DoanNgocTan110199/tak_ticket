@@ -377,3 +377,25 @@ chung. Plan xây lại chia RBAC-0..7, mỗi giai đoạn PR riêng + test hai c
   `/approvals` (Chờ duyệt) theo tên nghiệp vụ: hàng đợi duyệt + đề xuất của tôi.
 - Chưa làm: thu hồi phiên/station credential (RBAC-5), UI quản trị role
   (RBAC-6), audit chuẩn toàn route (RBAC-7).
+
+**RBAC-5 Tài khoản/session/station:**
+- Thu hồi phiên ngay: cookie mang `tokenVersion`, server đọc trạng thái user
+  hiện tại mỗi request (không tin role đóng băng 12h). Khóa tài khoản, hạ/đổi
+  vai trò, reset mật khẩu, reset/tắt MFA đều tăng `tokenVersion` — phiên cũ
+  trả 401 ngay. Đổi mật khẩu tự phục vụ thu hồi mọi phiên khác.
+- Vòng đời tài khoản: bỏ mật khẩu mặc định `123456`; tạo mới cấp mật khẩu tạm
+  ngẫu nhiên hiện một lần + `mustChangePassword` (phiên hạn chế, phải đổi trước
+  khi dùng hệ thống). Chính sách mật khẩu tối thiểu 8 ký tự có chữ+số, chặn
+  mật khẩu yếu/dễ đoán/trùng username. Validate role; chặn admin tự khóa/đổi
+  vai trò chính mình và khóa/hạ quyền admin cuối cùng. Seed không còn mật khẩu
+  đoán được: env `SEED_<USERNAME>_PASSWORD` hoặc tạm ngẫu nhiên in một lần,
+  production chỉ tạo admin trừ khi `SEED_DEMO_USERS=1`, user đã có không reset.
+- Station credential riêng từng trạm/làn (`StationCredential`, migration
+  `20261224110000_rbac5_station_credential`): DB chỉ lưu hash token, token rõ
+  hiện một lần khi cấp/đổi qua `/api/stations` (quyền `station.manage`).
+  Trạm chỉ quyền tối thiểu soát vé/mở barrier/snapshot-sync trong site/làn của
+  credential, audit truy được trạm. Token dùng chung cũ còn chấp nhận giai
+  đoạn chuyển đổi kèm audit cảnh báo `station_legacy_token_used`; tắt bằng
+  `STATION_LEGACY_TOKEN=off` khi mọi trạm đã có credential riêng (Đoàn chốt
+  ngày tắt). FaceBox webhook xác thực nguồn thuộc P11 thiết bị, chưa làm đợt này.
+- Chưa làm: UI quản trị role (RBAC-6), audit chuẩn toàn route (RBAC-7).

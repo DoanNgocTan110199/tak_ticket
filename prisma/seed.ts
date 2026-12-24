@@ -44,20 +44,30 @@ async function main() {
     update: {},
   });
 
-  const users = [
-    { username: "admin", password: "admin123", name: "Quản trị", role: "admin" },
-    { username: "cashier", password: "cashier123", name: "Thu ngân", role: "cashier" },
-    { username: "operator", password: "operator123", name: "Soát vé", role: "operator" },
-    { username: "tech", password: "tech123", name: "Kỹ thuật", role: "tech" },
-    { username: "agent", password: "agent123", name: "Đại lý", role: "agent", agentId: agent.id },
-    { username: "customer", password: "customer123", name: "Khách", role: "customer", customerId: customer.id },
+  // RBAC-5: không seed mật khẩu đoán được. Mật khẩu từ env SEED_<USERNAME>_PASSWORD
+  // hoặc tạm ngẫu nhiên in một lần + bắt đổi lần đầu. Production chỉ tạo admin
+  // (SEED_DEMO_USERS=1 mới tạo thêm user demo). User đã có không bị reset mật khẩu.
+  const demoUsers = [
+    { username: "admin", name: "Quản trị", role: "admin" },
+    { username: "cashier", name: "Thu ngân", role: "cashier" },
+    { username: "operator", name: "Soát vé", role: "operator" },
+    { username: "tech", name: "Kỹ thuật", role: "tech" },
+    { username: "agent", name: "Đại lý", role: "agent", agentId: agent.id },
+    { username: "customer", name: "Khách", role: "customer", customerId: customer.id },
   ];
-  for (const u of users) {
-    await prisma.user.upsert({
-      where: { username: u.username },
-      create: {
+  const seedUsers = process.env.NODE_ENV === "production" && process.env.SEED_DEMO_USERS !== "1"
+    ? demoUsers.filter((u) => u.username === "admin")
+    : demoUsers;
+  for (const u of seedUsers) {
+    const existing = await prisma.user.findUnique({ where: { username: u.username } });
+    if (existing) continue;
+    const envPassword = process.env[`SEED_${u.username.toUpperCase()}_PASSWORD`]?.trim();
+    const password = envPassword || `Tk${randomBytes(9).toString("base64url")}9`;
+    await prisma.user.create({
+      data: {
         username: u.username,
-        passwordHash: hashPassword(u.password),
+        passwordHash: hashPassword(password),
+        mustChangePassword: true,
         name: u.name,
         role: u.role,
         siteId: site.id,
@@ -65,8 +75,8 @@ async function main() {
         customerId: u.customerId ?? null,
         mfaEnabled: u.role === "admin" || u.role === "tech",
       },
-      update: { role: u.role, active: true },
     });
+    if (!envPassword) console.log(`[seed] Tài khoản ${u.username} mật khẩu tạm (chỉ hiện lần này): ${password}`);
   }
 
   const day = await prisma.ticketProduct.upsert({

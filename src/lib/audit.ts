@@ -11,7 +11,7 @@ export async function writeAudit(input: {
 }) {
   await prisma.auditLog.create({
     data: {
-      userId: input.actor?.id && input.actor.id !== "token" ? input.actor.id : null,
+      userId: input.actor?.id && input.actor.id !== "token" && !input.actor.id.startsWith("station:") ? input.actor.id : null,
       action: input.action,
       entity: input.entity,
       entityId: input.entityId ?? null,

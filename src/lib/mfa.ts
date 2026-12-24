@@ -85,7 +85,7 @@ export async function disableOwnMfa(userId: string, code: string) {
   }
   await prisma.user.update({
     where: { id: userId },
-    data: { mfaEnabled: false, mfaSecretEnc: null, mfaPendingSecretEnc: null },
+    data: { mfaEnabled: false, mfaSecretEnc: null, mfaPendingSecretEnc: null, tokenVersion: { increment: 1 } },
   });
   return { ok: true as const };
 }
@@ -100,6 +100,8 @@ export async function resetUserMfa(userId: string) {
       mfaEnabled: mfaRequiredForRole(user.role),
       mfaSecretEnc: null,
       mfaPendingSecretEnc: null,
+      // RBAC-5: reset MFA thu hồi mọi phiên cũ ngay.
+      tokenVersion: { increment: 1 },
     },
   });
   return { ok: true as const, username: user.username };

@@ -17,8 +17,16 @@ export async function POST(req: NextRequest) {
   const ticketCode = String(body.ticketCode || body.qr || "").trim();
   const laneId = String(body.laneId || "").trim();
   if (!ticketCode || !laneId) return fail("ticketCode và laneId bắt buộc");
-  // RBAC-3: soát cổng chỉ thao tác làn thuộc site mình (enforce; station token RBAC-5).
-  if (actor.id !== "token") {
+  // RBAC-5: credential trạm gắn làn/site nào chỉ soát làn/site đó.
+  if (actor.stationId) {
+    if (actor.laneId && actor.laneId !== laneId) return forbidden("Credential trạm không thuộc làn này");
+    if (actor.siteId) {
+      const lane = await prisma.deviceLane.findUnique({ where: { id: laneId }, include: { gate: { select: { siteId: true } } } });
+      if (lane?.gate?.siteId && lane.gate.siteId !== actor.siteId) return forbidden("Credential trạm không thuộc địa điểm này");
+    }
+  }
+  // RBAC-3: soát cổng chỉ thao tác làn thuộc site mình (enforce).
+  if (actor.id !== "token" && !actor.stationId) {
     const lane = await prisma.deviceLane.findUnique({ where: { id: laneId }, include: { gate: { select: { siteId: true } } } });
     const scopeError = await assertSiteAllowed(req, actor, await actorAccess(actor), lane?.gate?.siteId, "DeviceLane");
     if (scopeError) return scopeError;
