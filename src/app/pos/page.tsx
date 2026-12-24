@@ -1,20 +1,33 @@
 "use client";
 
 import { AppShell, money } from "@/components/app-shell";
-import { api, Button, Notice, PageHeader, QrImage, SelectField, StatusBadge, TextField } from "@/components/ui";
+import { kindLabel, QtyControl, type EmProduct } from "@/components/emerald";
+import { api, Button, Notice, QrImage, SelectField, StatusBadge, TextField } from "@/components/ui";
 import { PaymentQr, type QrInfo } from "@/components/payment-qr";
-import { CashRegister, Minus, Plus, ShoppingCart, Warning } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { Printer, Warning } from "@phosphor-icons/react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 
-type Product = { id: string; name: string; code: string; price: number; kind: string };
 type Ticket = { ticketCode: string; status: string };
 type CartLine = { productId: string; name: string; qty: number; price: number };
+type RecentOrder = {
+  code: string;
+  status: string;
+  total: number;
+  createdAt: string;
+  channel: string;
+  items?: { qty: number; product?: { name: string } | null }[];
+};
+
+const CHANNEL: Record<string, string> = { pos: "Tại quầy", web: "Online", kiosk: "Kiosk", agent: "Đại lý" };
 
 export default function PosPage() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<EmProduct[]>([]);
+  const [recent, setRecent] = useState<RecentOrder[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [voucher, setVoucher] = useState("");
   const [useDate, setUseDate] = useState(new Date().toISOString().slice(0, 10));
+  const [cashGiven, setCashGiven] = useState("");
   const [msg, setMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [issued, setIssued] = useState<Ticket[]>([]);
   const [qr, setQr] = useState<string | null>(null);
@@ -22,11 +35,18 @@ export default function PosPage() {
   const [busy, setBusy] = useState<"pay" | "fail" | null>(null);
   const [pending, setPending] = useState<{ orderId: string; qr: QrInfo } | null>(null);
 
-  useEffect(() => {
-    api<{ items: Product[] }>("/api/products").then((d) => setProducts(d.items || []));
+  const loadRecent = useCallback(() => {
+    api<{ items: RecentOrder[] }>("/api/orders").then((d) => {
+      if (d.ok) setRecent((d.items || []).slice(0, 5));
+    });
   }, []);
 
-  function add(p: Product) {
+  useEffect(() => {
+    api<{ items: EmProduct[] }>("/api/products").then((d) => setProducts(d.items || []));
+    loadRecent();
+  }, [loadRecent]);
+
+  function add(p: EmProduct) {
     setCart((c) => {
       const f = c.find((x) => x.productId === p.id);
       if (f) return c.map((x) => (x.productId === p.id ? { ...x, qty: x.qty + 1 } : x));
@@ -34,17 +54,16 @@ export default function PosPage() {
     });
   }
 
-  function change(productId: string, delta: number) {
-    setCart((c) =>
-      c.map((x) => (x.productId === productId ? { ...x, qty: x.qty + delta } : x)).filter((x) => x.qty > 0),
-    );
+  function setLineQty(productId: string, qty: number) {
+    setCart((c) => c.map((x) => (x.productId === productId ? { ...x, qty } : x)).filter((x) => x.qty > 0));
   }
 
   async function showIssued(tickets: Ticket[], orderCode: string) {
     setPending(null);
     setIssued(tickets);
     setCart([]);
-    setMsg({ kind: "success", text: `Đã phát hành ${tickets.length} vé — đơn ${orderCode}` });
+    setMsg({ kind: "success", text: `Đã phát hành ${tickets.length} vé — đơn ${orderCode}. In vé và bill cho khách.` });
+    loadRecent();
     if (tickets[0]) {
       const q = await api<{ qr: string }>(`/api/tickets/${tickets[0].ticketCode}/qr`);
       setQr(q.qr ?? null);
@@ -62,6 +81,7 @@ export default function PosPage() {
     }
     setPending(null);
     setMsg({ kind: "error", text: `Đã huỷ đơn ${pending.qr.orderCode} — chọn lại phương thức thanh toán` });
+    loadRecent();
   }
 
   async function checkout(failPay = false) {
@@ -88,6 +108,7 @@ export default function PosPage() {
       );
       if (!paid.ok) {
         setMsg({ kind: "error", text: paid.error || "Thanh toán thất bại — chưa phát hành vé" });
+        loadRecent();
         return;
       }
       if (paid.pending && paid.qr) {
@@ -101,130 +122,158 @@ export default function PosPage() {
   }
 
   const total = cart.reduce((s, c) => s + c.price * c.qty, 0);
+  const given = Number(cashGiven.replace(/[^\d]/g, "")) || 0;
+  const change = given > 0 ? given - total : null;
 
   return (
     <AppShell>
-      <PageHeader title="Bán vé POS" icon={<CashRegister size={26} aria-hidden="true" />} subtitle="Chọn sản phẩm, thu tiền và phát hành vé tại quầy" />
-      {pending ? (
-        <div className="mb-4">
-          <PaymentQr key={pending.qr.paymentId} qr={pending.qr} allowManualConfirm onPaid={showIssued} onClose={closePending} />
-        </div>
-      ) : null}
-      <div className="grid lg:grid-cols-2 gap-4">
-        <section className="card" aria-labelledby="pos-products">
-          <h2 id="pos-products" className="card-title">
-            Sản phẩm
-          </h2>
-          <div className="flex flex-col gap-2">
-            {products.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="btn btn-lg text-left"
-                style={{ justifyContent: "space-between" }}
-                onClick={() => add(p)}
-                aria-label={`Thêm ${p.name}, ${money(p.price)}`}
-              >
-                <span className="flex items-center gap-2">
-                  <Plus size={18} aria-hidden="true" />
-                  <span>
-                    {p.name} <span className="muted mono">{p.code}</span>
-                  </span>
-                </span>
-                <span className="font-semibold">{money(p.price)}</span>
-              </button>
-            ))}
-            {products.length === 0 ? <div className="empty">Chưa có sản phẩm</div> : null}
-          </div>
-        </section>
+      <div className="em" style={{ minHeight: "auto", borderRadius: 20, overflow: "hidden" }}>
+        <div className="em-body" style={{ maxWidth: "none" }}>
+          <div className="em-lab">POS · Bán vé tại quầy</div>
+          <h1 className="em-sec" style={{ fontSize: 27 }}>Chạm loại vé, thu tiền, in vé</h1>
 
-        <section className="card" aria-labelledby="pos-cart">
-          <h2 id="pos-cart" className="card-title">
-            <ShoppingCart size={18} aria-hidden="true" />
-            Đơn hiện tại
-          </h2>
-          {cart.length === 0 ? <p className="muted mb-3">Chưa có sản phẩm nào trong đơn.</p> : null}
-          <ul className="flex flex-col gap-2 mb-3">
-            {cart.map((c) => (
-              <li key={c.productId} className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate">{c.name}</span>
-                <span className="flex items-center gap-1">
-                  <button type="button" className="btn btn-sm" aria-label={`Giảm số lượng ${c.name}`} onClick={() => change(c.productId, -1)}>
-                    <Minus size={14} aria-hidden="true" />
-                  </button>
-                  <span className="w-8 text-center font-semibold" aria-live="polite">
-                    {c.qty}
-                  </span>
-                  <button type="button" className="btn btn-sm" aria-label={`Tăng số lượng ${c.name}`} onClick={() => change(c.productId, 1)}>
-                    <Plus size={14} aria-hidden="true" />
-                  </button>
-                </span>
-                <span className="w-28 text-right font-medium">{money(c.price * c.qty)}</span>
-              </li>
-            ))}
-          </ul>
-
-          <div className="grid sm:grid-cols-2 gap-3">
-            <TextField label="Ngày sử dụng" type="date" value={useDate} onChange={(e) => setUseDate(e.target.value)} />
-            <TextField label="Mã voucher" placeholder="VD: WELCOME10" value={voucher} onChange={(e) => setVoucher(e.target.value)} />
-            <SelectField label="Phương thức thanh toán" className="sm:col-span-2" value={method} onChange={(e) => setMethod(e.target.value)}>
-              <option value="cash">Tiền mặt</option>
-              <option value="vietqr">Chuyển khoản VietQR (tự xác nhận)</option>
-              <option value="pos">Máy POS / thẻ</option>
-              <option value="agent_credit">Công nợ đại lý</option>
-              <option value="simulated">Cổng giả lập (demo)</option>
-            </SelectField>
-          </div>
-
-          <div className="flex items-baseline justify-between mt-4 mb-3">
-            <span className="muted">Tạm tính</span>
-            <span className="text-2xl font-bold">{money(total)}</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="primary"
-              size="lg"
-              className="flex-1"
-              disabled={!cart.length || busy !== null || !!pending}
-              loading={busy === "pay"}
-              onClick={() => checkout(false)}
-            >
-              {method === "vietqr" ? "Tạo mã chuyển khoản" : "Thanh toán & phát hành"}
-            </Button>
-            <Button
-              variant="danger"
-              size="lg"
-              disabled={!cart.length || busy !== null || !!pending}
-              loading={busy === "fail"}
-              icon={<Warning size={18} aria-hidden="true" />}
-              onClick={() => checkout(true)}
-              title="Dùng để thử luồng thanh toán lỗi"
-            >
-              Giả lập lỗi TT
-            </Button>
-          </div>
-
-          {msg ? (
-            <div className="mt-3">
-              <Notice kind={msg.kind}>{msg.text}</Notice>
+          {pending ? (
+            <div style={{ marginTop: 14 }}>
+              <PaymentQr key={pending.qr.paymentId} qr={pending.qr} allowManualConfirm onPaid={showIssued} onClose={closePending} />
             </div>
           ) : null}
+          {msg ? <div style={{ marginTop: 14 }}><Notice kind={msg.kind}>{msg.text}</Notice></div> : null}
+
           {issued.length > 0 ? (
-            <ul className="mt-3 flex flex-col gap-1">
-              {issued.map((t) => (
-                <li key={t.ticketCode} className="flex items-center gap-2">
-                  <span className="mono font-semibold">{t.ticketCode}</span>
-                  <StatusBadge value={t.status} />
-                </li>
+            <section className="em-card" aria-label="Vé vừa phát hành">
+              <h2 style={{ fontWeight: 900 }}>Vé vừa phát hành ({issued.length})</h2>
+              <ul style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+                {issued.map((t) => (
+                  <li key={t.ticketCode} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <b>{t.ticketCode}</b>
+                    <StatusBadge value={t.status} />
+                  </li>
+                ))}
+              </ul>
+              {qr ? <div style={{ marginTop: 10 }}><QrImage src={qr} size={192} label="Mã QR vé đầu tiên" /></div> : null}
+              <button type="button" className="em-btn em-pri" style={{ marginTop: 12 }} onClick={() => window.print()}>
+                <Printer size={17} aria-hidden="true" /> In vé + bill
+              </button>
+            </section>
+          ) : null}
+
+          <section aria-labelledby="pos-products" style={{ marginTop: 16 }}>
+            <h2 id="pos-products" className="em-sec" style={{ fontSize: 20 }}>Loại vé đang bán</h2>
+            <div className="em-posgrid">
+              {products.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="em-posbtn"
+                  style={p.kind === "combo" ? { background: "#f2c14e" } : undefined}
+                  onClick={() => add(p)}
+                  aria-label={`Thêm ${p.name}, ${money(p.price)}`}
+                >
+                  <b>{p.name}</b>
+                  {money(p.price)}
+                  <div className="em-muted">{kindLabel(p)} · chạm để thêm vào giỏ</div>
+                </button>
               ))}
-            </ul>
-          ) : null}
-          {qr ? (
-            <div className="mt-3">
-              <QrImage src={qr} size={192} />
             </div>
-          ) : null}
-        </section>
+            {products.length === 0 ? (
+              <div className="em-empty"><b>Chưa có loại vé nào</b><p className="em-muted">Tạo sản phẩm vé ở mục Sản phẩm trước khi bán tại quầy.</p></div>
+            ) : null}
+          </section>
+
+          <div className="em-grid" style={{ marginTop: 8 }}>
+            <div>
+              <section className="em-card" aria-labelledby="pos-cart">
+                <h2 id="pos-cart" style={{ fontWeight: 900 }}>Giỏ vé của khách</h2>
+                {cart.length === 0 ? <p className="em-muted" style={{ marginTop: 8 }}>Chưa có vé nào. Chạm loại vé phía trên để bắt đầu.</p> : null}
+                {cart.map((c) => (
+                  <div key={c.productId} className="em-ticket" style={{ marginTop: 12 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <b style={{ overflowWrap: "anywhere" }}>{c.name}</b>
+                      <div className="em-muted">{money(c.price)} × {c.qty} = {money(c.price * c.qty)}</div>
+                    </div>
+                    <QtyControl label={c.name} value={c.qty} onChange={(v) => setLineQty(c.productId, v)} />
+                  </div>
+                ))}
+              </section>
+
+              {recent.length ? (
+                <section className="em-card" aria-label="Đơn gần đây">
+                  <div className="em-lab">Đơn gần đây</div>
+                  <div className="em-tl">
+                    {recent.map((o) => (
+                      <div key={o.code}>
+                        <b>{new Date(o.createdAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</b>
+                        <span style={{ overflowWrap: "anywhere" }}>
+                          {(o.items || []).map((i) => `${i.product?.name || "Vé"} × ${i.qty}`).join(", ") || o.code}
+                          {" · "}{CHANNEL[o.channel] || o.channel} · {money(o.total)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+            </div>
+
+            <section className="em-card" aria-label="Thu tiền">
+              <div className="grid sm:grid-cols-2 gap-3">
+                <TextField label="Ngày sử dụng" type="date" value={useDate} onChange={(e) => setUseDate(e.target.value)} />
+                <TextField label="Mã voucher" placeholder="VD: WELCOME10" value={voucher} onChange={(e) => setVoucher(e.target.value)} />
+                <SelectField label="Phương thức thanh toán" className="sm:col-span-2" value={method} onChange={(e) => setMethod(e.target.value)}>
+                  <option value="cash">Tiền mặt</option>
+                  <option value="vietqr">Chuyển khoản VietQR (tự xác nhận)</option>
+                  <option value="pos">Máy POS / thẻ</option>
+                  <option value="agent_credit">Công nợ đại lý</option>
+                  <option value="simulated">Cổng giả lập (demo)</option>
+                </SelectField>
+                {method === "cash" ? (
+                  <TextField
+                    label="Khách đưa (đ)"
+                    inputMode="numeric"
+                    placeholder="VD: 400000"
+                    value={cashGiven}
+                    onChange={(e) => setCashGiven(e.target.value)}
+                  />
+                ) : null}
+              </div>
+
+              <div className="em-perf" />
+              <div className="em-muted">Tổng thu</div>
+              <div style={{ fontSize: 32, fontWeight: 900 }}>{money(total)}</div>
+              {change !== null ? (
+                <p style={{ fontWeight: 800, color: change >= 0 ? "#0b5c43" : "#b91c1c" }}>
+                  {change >= 0 ? `Tiền thừa trả khách: ${money(change)}` : `Khách còn thiếu: ${money(-change)}`}
+                </p>
+              ) : null}
+
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  className="flex-1"
+                  disabled={!cart.length || busy !== null || !!pending}
+                  loading={busy === "pay"}
+                  onClick={() => checkout(false)}
+                >
+                  {method === "vietqr" ? "Tạo mã chuyển khoản" : method === "cash" ? "Thu tiền mặt & in vé" : "Thanh toán & phát hành"}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="lg"
+                  disabled={!cart.length || busy !== null || !!pending}
+                  loading={busy === "fail"}
+                  icon={<Warning size={18} aria-hidden="true" />}
+                  onClick={() => checkout(true)}
+                  title="Dùng để thử luồng thanh toán lỗi"
+                >
+                  Giả lập lỗi TT
+                </Button>
+              </div>
+              <p className="em-muted" style={{ marginTop: 12 }}>
+                Hoàn/hủy vé xử lý ở <Link href="/orders">Đơn hàng</Link>. Duyệt hoàn 2 bước là giai đoạn sau, chưa áp dụng tại màn này.
+              </p>
+            </section>
+          </div>
+        </div>
       </div>
     </AppShell>
   );

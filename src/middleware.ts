@@ -1,7 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { decodeSession } from "@/lib/session";
 
-const PUBLIC_PAGES = new Set(["/login", "/shop"]);
+// /my-tickets tự xử lý trạng thái chưa đăng nhập; manifest/robots/sitemap/sw/icon
+// phải công khai để SEO và PWA hoạt động (không chứa dữ liệu vé).
+const PUBLIC_PAGES = new Set([
+  "/login",
+  "/shop",
+  "/my-tickets",
+  "/manifest.webmanifest",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/sw.js",
+  "/icon.svg",
+]);
 const PUBLIC_API = [
   "/api/auth/login",
   "/api/shop/products",
@@ -30,7 +41,7 @@ export async function middleware(req: NextRequest) {
     }
     return NextResponse.redirect(new URL("/login", req.url));
   }
-  if (session?.mfaState === "enroll") {
+  if ((session as { mfaState?: string } | null)?.mfaState === "enroll") {
     const allowed =
       pathname === "/mfa" ||
       pathname.startsWith("/api/auth/mfa") ||

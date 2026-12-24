@@ -256,3 +256,33 @@ Cả bốn ca có test đồng thời tự động trên DB SQLite tạm: `src/d
   enroll sai/đúng mã, phiên hạn chế, secret production, ma trận quyền ca chính).
 - Deploy: chạy `prisma db push` thêm cột `User.mfaSecretEnc/mfaPendingSecretEnc`;
   tài khoản admin/tech hiện có sẽ bị buộc enroll ở lần đăng nhập kế tiếp.
+
+## 15. Giao diện mẫu B Emerald + SEO (chốt 24/12/2026)
+
+Đoàn chốt **mẫu B Emerald Venue** (xanh ngọc `#0E7C5B`, vàng `#F2C14E`, nền
+`#EFF6F0`) cho 4 bề mặt bán vé, theo mockup bản giàu nội dung đã duyệt:
+
+- **Website `/shop`:** topbar, hero + cảnh minh họa SVG, marquee, chọn vé/combo
+  theo sản phẩm thật + tóm tắt đơn, trải nghiệm, quy trình, hỏi đáp, thanh mua
+  dính đáy, footer; luồng chọn vé → VietQR → vé điện tử dùng API thật.
+  Nội dung marketing là chữ chung, không bịa đánh giá/giá/giờ mở cửa; số liệu
+  hero lấy từ danh mục vé thật. Cảnh SVG thay bằng ảnh thật của điểm đến khi có.
+- **Mobile PWA:** manifest + icon + service worker, màn `/my-tickets` (Vé của
+  tôi) dùng API vé thật, lối tắt nhanh, banner combo chỉ hiện khi có sản phẩm
+  combo thật. Service worker/cài đặt đầy đủ cần **HTTPS hoặc localhost**;
+  HTTP qua IP LAN không phải secure context nên chỉ chạy web thường, không vỡ.
+  API không bao giờ bị cache để trạng thái vé/thanh toán luôn tươi.
+- **POS `/pos`:** nút loại vé lớn theo tên nghiệp vụ (không phơi mã kỹ thuật),
+  giỏ, tổng thu, tiền khách đưa/tiền thừa, tiền mặt/QR, in vé + bill, đơn gần
+  đây từ API thật. Hoàn vé vẫn ở Đơn hàng; duyệt hoàn 2 bước là giai đoạn sau,
+  màn POS ghi rõ chưa áp dụng.
+- **Kiosk `/kiosk`:** màn chờ thu hút (cảnh + marquee + giá combo thật), luồng
+  chạm mua → chọn vé → QR → nhận vé, tự về màn chờ sau khi xong/không thao tác
+  để không lộ mã vé khách trước.
+- **SEO:** metadata title/description/OpenGraph/Twitter + canonical cho `/shop`,
+  JSON-LD Event/Offer/FAQ chỉ từ sản phẩm/giá/địa điểm thật trong DB (DB lỗi
+  thì bỏ qua), `sitemap.xml` + `robots.txt` (chỉ mở `/shop` cho máy tìm kiếm),
+  heading semantic, alt cho mã QR. Đặt `NEXT_PUBLIC_SITE_URL` khi deploy để
+  canonical/sitemap dùng đúng tên miền công khai.
+- Không đụng P11/thiết bị; combo hiển thị theo sản phẩm thật, logic sinh vé
+  thành phần và duyệt hoàn/đổi 2 bước vẫn là giai đoạn sau.
