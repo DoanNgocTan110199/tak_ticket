@@ -4,7 +4,7 @@ import { summaryReport } from "@/domain/reports";
 import { ok } from "@/lib/json";
 
 export async function GET(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "cashier", "agent"]);
+  const { error } = await requireRoles(req, ["admin"]);
   if (error) return error;
   const data = await summaryReport();
   return ok({ ok: true, ...data });

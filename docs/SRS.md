@@ -153,6 +153,9 @@ Các khoá nhắc bên dưới (`PAYMENT_SIMULATE`, `MISA_MODE`, `VAT_RATE`…) 
 ## 8. Bảo mật
 
 - Mật khẩu: scrypt + salt.
+- MFA TOTP (RFC 6238): admin/tech bắt buộc, thu ngân tự bật được; xem mục 14.
+- Khoá ký phiên `SESSION_SECRET` hoặc `STATION_UI_SECRET`: production thiếu khoá
+  đủ mạnh (>= 32 ký tự) thì từ chối tạo phiên, không dùng giá trị mặc định.
 - Cookie phiên httpOnly.
 - API mutation: phiên đăng nhập hoặc `X-Station-Token`.
 - FaceBox webhook không yêu cầu token (thiết bị OEM), chỉ nhận từ mạng nội bộ khuyến nghị.
@@ -226,3 +229,30 @@ không dựa vào khóa trong bộ nhớ tiến trình):
 - **Soát vé (P06-03):** trừ lượt bằng `updateMany` có điều kiện `usedCount < maxUses` trong transaction như trước.
 
 Cả bốn ca có test đồng thời tự động trên DB SQLite tạm: `src/domain/concurrency.test.ts` (chạy trong `npm test`).
+
+## 14. Bảo mật GĐ2 — MFA, secret phiên, ma trận quyền
+
+- **MFA TOTP** (`src/lib/totp.ts`, RFC 6238, SHA1/6 số/30 giây, lệch ±1 chu kỳ):
+  admin/tech bắt buộc; thu ngân tự bật được; vai trò khác không dùng.
+  Lần đầu đăng nhập bằng mật khẩu, admin/tech chưa enroll nhận **phiên hạn chế**
+  chỉ vào được màn `/mfa` (quét QR bằng ứng dụng xác thực, nhập mã xác nhận đúng
+  mới bật) — không khóa chết tài khoản, nhưng không dùng được chức năng khác.
+  Đã enroll thì đăng nhập phải nhập mã TOTP sau mật khẩu; sai mã bị từ chối,
+  giới hạn tần suất riêng cho mã xác thực.
+- **Secret MFA** lưu mã hoá AES-256-GCM (`User.mfaSecretEnc`, cùng cơ chế
+  AppSetting), chỉ hiện đúng một lần lúc enroll, API không bao giờ trả lại.
+  Tự tắt phải nhập mã hiện tại (vai trò bắt buộc không tự tắt); quản trị đặt lại
+  MFA cho người mất điện thoại qua `POST /api/auth/mfa {action:"admin-reset"}`,
+  mọi thao tác MFA ghi audit.
+- **Secret phiên production:** `SESSION_SECRET` hoặc `STATION_UI_SECRET` >= 32 ký tự;
+  thiếu/yếu ở production thì đăng nhập trả 503 rõ ràng. Bí mật AppSetting/MFA ở
+  production cũng không mã hoá bằng khoá mặc định khi thiếu `STATION_UI_SECRET`.
+- **Ma trận quyền vá lệch mục 5:** soát vé bỏ vai trò thu ngân (403 đúng mã);
+  báo cáo tổng hợp toàn hệ thống chỉ admin; khách/đại lý chỉ thấy vé và QR vé
+  của mình kể cả khi tìm theo mã vé; phiên hạn chế enroll bị 403 ở mọi API
+  nghiệp vụ. Đọc danh mục sản phẩm/địa điểm vẫn mở cho các kênh bán (cần để bán vé),
+  ghi vẫn chỉ admin.
+- Test tự động: `src/lib/security.test.ts` trong `npm test` (TOTP chuẩn RFC,
+  enroll sai/đúng mã, phiên hạn chế, secret production, ma trận quyền ca chính).
+- Deploy: chạy `prisma db push` thêm cột `User.mfaSecretEnc/mfaPendingSecretEnc`;
+  tài khoản admin/tech hiện có sẽ bị buộc enroll ở lần đăng nhập kế tiếp.

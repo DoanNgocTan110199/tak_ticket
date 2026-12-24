@@ -25,6 +25,7 @@ export async function getActor(req: NextRequest): Promise<SessionUser | null> {
   if (session) return session;
   if (hasValidStationToken(req)) {
     return {
+      mfaState: "ok",
       id: "token",
       username: "station",
       name: "Station token",
@@ -53,6 +54,15 @@ export function hasRole(actor: SessionUser | null, roles: string[]) {
 export async function requireRoles(req: NextRequest, roles: string[]) {
   const actor = await getActor(req);
   if (!actor) return { actor: null as SessionUser | null, error: unauthorized() };
+  if (actor.mfaState === "enroll") {
+    return {
+      actor,
+      error: NextResponse.json(
+        { ok: false, error: "Cần cài đặt xác thực hai lớp trước khi dùng chức năng này", mfaEnrollRequired: true },
+        { status: 403 },
+      ),
+    };
+  }
   if (!hasRole(actor, roles)) return { actor, error: forbidden() };
   return { actor, error: null as NextResponse | null };
 }

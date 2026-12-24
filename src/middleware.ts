@@ -20,7 +20,32 @@ export async function middleware(req: NextRequest) {
   if (isPublicApi(pathname)) return NextResponse.next();
   if (PUBLIC_PAGES.has(pathname) || pathname.startsWith("/shop/")) return NextResponse.next();
 
-  const session = await decodeSession(req.cookies.get("tak_ticket_session")?.value);
+  let session = null;
+  try {
+    session = await decodeSession(req.cookies.get("tak_ticket_session")?.value);
+  } catch {
+    // Production thiếu secret phiên: không xác thực được bất kỳ phiên nào
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ ok: false, error: "Máy chủ chưa cấu hình khoá phiên đăng nhập" }, { status: 503 });
+    }
+    return NextResponse.redirect(new URL("/login", req.url));
+  }
+  if (session?.mfaState === "enroll") {
+    const allowed =
+      pathname === "/mfa" ||
+      pathname.startsWith("/api/auth/mfa") ||
+      pathname === "/api/auth/me" ||
+      pathname === "/api/auth/logout";
+    if (!allowed) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          { ok: false, error: "Cần cài đặt xác thực hai lớp trước", mfaEnrollRequired: true },
+          { status: 403 },
+        );
+      }
+      return NextResponse.redirect(new URL("/mfa", req.url));
+    }
+  }
   if (pathname.startsWith("/api/")) {
     if (session) return NextResponse.next();
     if (req.headers.get("x-station-token") || req.headers.get("authorization")) {
