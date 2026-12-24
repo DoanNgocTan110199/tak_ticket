@@ -399,3 +399,20 @@ chung. Plan xây lại chia RBAC-0..7, mỗi giai đoạn PR riêng + test hai c
   `STATION_LEGACY_TOKEN=off` khi mọi trạm đã có credential riêng (Đoàn chốt
   ngày tắt). FaceBox webhook xác thực nguồn thuộc P11 thiết bị, chưa làm đợt này.
 - Chưa làm: UI quản trị role (RBAC-6), audit chuẩn toàn route (RBAC-7).
+
+**RBAC-6 UI quản trị role:**
+- API `/api/roles` (quyền `role.manage`, legacy chỉ admin): danh sách role hệ
+  thống + tùy biến, tạo/sửa/xóa role tùy biến (role hệ thống không xóa; sửa
+  quyền role hệ thống phải xác nhận cảnh báo vì `db:rbac` đồng bộ lại catalog),
+  gán/thu hồi role kèm scope site/quầy/làn (`/api/roles/assign`), xem
+  permission hiệu lực của user (`/api/roles/users/[id]`).
+- Chống tự khóa quyền: không bỏ `role.manage` khỏi người giữ cuối cùng qua
+  sửa role hay thu hồi gán; không thu hồi role cuối cùng của tài khoản (tránh
+  fallback role cũ hồi quyền); gán role cho user chưa backfill vật chất hóa
+  role cũ trước để không mất quyền. Mọi thay đổi role/gán quyền ghi audit
+  before/after và tăng `tokenVersion` thu hồi phiên tài khoản liên quan.
+- UI `/roles` Phân quyền theo tên nghiệp vụ: ma trận permission nhóm theo
+  module, chọn scope, tài khoản theo role, quyền hiệu lực. Menu toàn app đọc
+  permission từ `/api/auth/me` (enforce ẩn theo permission; legacy/shadow giữ
+  fallback role cũ), server vẫn là chốt cuối.
+- Chưa làm: audit chuẩn toàn route + ma trận test toàn hệ (RBAC-7).

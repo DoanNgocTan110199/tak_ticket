@@ -27,22 +27,23 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-const NAV: { href: string; label: string; roles: string[]; icon: React.ElementType }[] = [
-  { href: "/", label: "Tổng quan", roles: ["admin", "cashier", "operator", "tech", "agent"], icon: SquaresFour },
-  { href: "/pos", label: "POS", roles: ["admin", "cashier"], icon: CashRegister },
-  { href: "/kiosk", label: "Kiosk", roles: ["admin", "cashier", "operator"], icon: Desktop },
-  { href: "/gate", label: "Soát vé", roles: ["admin", "operator", "tech"], icon: Barricade },
-  { href: "/orders", label: "Đơn hàng", roles: ["admin", "cashier", "agent"], icon: Receipt },
-  { href: "/tickets", label: "Vé", roles: ["admin", "cashier", "operator"], icon: Ticket },
-  { href: "/products", label: "Sản phẩm", roles: ["admin", "cashier"], icon: Package },
-  { href: "/customers", label: "Khách / hội viên", roles: ["admin", "cashier", "operator"], icon: Users },
-  { href: "/agents", label: "Đại lý", roles: ["admin", "agent"], icon: Handshake },
-  { href: "/devices", label: "Thiết bị", roles: ["admin", "tech"], icon: HardDrives },
-  { href: "/reports", label: "Báo cáo", roles: ["admin", "cashier", "agent"], icon: ChartBar },
-  { href: "/approvals", label: "Chờ duyệt", roles: ["admin", "cashier"], icon: CheckCircle },
-  { href: "/integrations", label: "Thanh toán & MISA", roles: ["admin", "cashier"], icon: Plugs },
-  { href: "/settings", label: "Cài đặt", roles: ["admin", "tech"], icon: Gear },
-  { href: "/app-settings", label: "Tham số hệ thống", roles: ["admin"], icon: Sliders },
+const NAV: { href: string; label: string; roles: string[]; permission?: string; icon: React.ElementType }[] = [
+  { href: "/", label: "Tổng quan", roles: ["admin", "cashier", "operator", "tech", "agent"], permission: "order.view", icon: SquaresFour },
+  { href: "/pos", label: "POS", roles: ["admin", "cashier"], permission: "ticket.sell", icon: CashRegister },
+  { href: "/kiosk", label: "Kiosk", roles: ["admin", "cashier", "operator"], permission: "ticket.sell", icon: Desktop },
+  { href: "/gate", label: "Soát vé", roles: ["admin", "operator", "tech"], permission: "gate.validate", icon: Barricade },
+  { href: "/orders", label: "Đơn hàng", roles: ["admin", "cashier", "agent"], permission: "order.view", icon: Receipt },
+  { href: "/tickets", label: "Vé", roles: ["admin", "cashier", "operator"], permission: "ticket.view", icon: Ticket },
+  { href: "/products", label: "Sản phẩm", roles: ["admin", "cashier"], permission: "product.manage", icon: Package },
+  { href: "/customers", label: "Khách / hội viên", roles: ["admin", "cashier", "operator"], permission: "customer.view", icon: Users },
+  { href: "/agents", label: "Đại lý", roles: ["admin", "agent"], permission: "agent.view", icon: Handshake },
+  { href: "/devices", label: "Thiết bị", roles: ["admin", "tech"], permission: "device.manage", icon: HardDrives },
+  { href: "/reports", label: "Báo cáo", roles: ["admin", "cashier", "agent"], permission: "report.view_site", icon: ChartBar },
+  { href: "/approvals", label: "Chờ duyệt", roles: ["admin", "cashier"], permission: "approval.request", icon: CheckCircle },
+  { href: "/integrations", label: "Thanh toán & MISA", roles: ["admin", "cashier"], permission: "bank.view", icon: Plugs },
+  { href: "/settings", label: "Cài đặt", roles: ["admin", "tech"], permission: "settings.manage", icon: Gear },
+  { href: "/app-settings", label: "Tham số hệ thống", roles: ["admin"], permission: "settings.manage", icon: Sliders },
+  { href: "/roles", label: "Phân quyền", roles: ["admin"], permission: "role.manage", icon: Users },
 ];
 
 const ROLE_LABEL: Record<string, string> = {
@@ -59,6 +60,8 @@ export type Me = {
   username: string;
   name: string;
   role: string;
+  permissions?: string[];
+  rbacMode?: string;
 };
 
 // Giữ phiên giữa các lần chuyển trang để không nháy "Đang tải".
@@ -102,8 +105,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .then((r) => r.json())
       .then((d) => {
         if (d.user) {
-          cachedMe = d.user;
-          setMe(d.user);
+          // RBAC-6: menu theo permission hiệu lực từ /api/auth/me; server vẫn chốt cuối.
+          cachedMe = { ...d.user, permissions: d.permissions ?? [], rbacMode: d.rbacMode };
+          setMe(cachedMe);
         } else {
           cachedMe = null;
           router.replace("/login");
@@ -133,7 +137,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const nav = NAV.filter((n) => n.roles.includes(me.role) || me.role === "admin");
+  const nav = NAV.filter((n) => {
+    if (me.rbacMode === "enforce" && n.permission) return (me.permissions ?? []).includes(n.permission);
+    return n.roles.includes(me.role) || me.role === "admin" || (!!n.permission && (me.permissions ?? []).includes(n.permission));
+  });
 
   return (
     <div className="shell">
