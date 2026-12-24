@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
-import { requireRoles } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/rbac/policy";
 import { handleManualBarrier } from "@/domain/gate-access";
 import { writeAudit, clientIp } from "@/lib/audit";
 import { fail, ok, readJson } from "@/lib/json";
 
 export async function POST(req: NextRequest) {
-  const { actor, error } = await requireRoles(req, ["admin", "operator", "tech"]);
+  const { actor, error } = await requireAccess(req, ["admin", "operator", "tech"], "gate.manual_open");
   if (error) return error;
   const body = await readJson(req);
   const laneId = String(body.laneId || "");

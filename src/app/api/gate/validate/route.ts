@@ -1,18 +1,17 @@
 import { NextRequest } from "next/server";
-import { forbidden, getActor, hasRole, unauthorized } from "@/lib/api-auth";
+import { forbidden } from "@/lib/api-auth";
 import { processCredential } from "@/domain/gate-access";
 import { fail, ok, readJson } from "@/lib/json";
 import { rateKey, rateLimit } from "@/lib/rate-limit";
-import { actorAccess, assertSiteAllowed } from "@/lib/rbac/policy";
+import { actorAccess, assertSiteAllowed, requireAccess } from "@/lib/rbac/policy";
+import { writeAudit, clientIp } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
   const limited = rateLimit(rateKey(req, "gate"));
   if (!limited.ok) return fail("Quá tải soát vé", 429);
-  const actor = await getActor(req);
-  if (!actor) return unauthorized();
-  if (actor.mfaState === "enroll") return forbidden("Cần cài đặt xác thực hai lớp trước");
-  if (!hasRole(actor, ["admin", "operator", "tech"])) return forbidden();
+  const { actor, error } = await requireAccess(req, ["admin", "operator", "tech"], "gate.validate");
+  if (error || !actor) return error!;
   const body = await readJson(req);
   const ticketCode = String(body.ticketCode || body.qr || "").trim();
   const laneId = String(body.laneId || "").trim();
@@ -37,5 +36,9 @@ export async function POST(req: NextRequest) {
     deviceId: body.deviceId ? String(body.deviceId) : null,
     open: body.open !== false,
   });
+  await writeAudit({
+    actor, action: "gate_validate", entity: "DeviceLane", entityId: laneId, ip: clientIp(req),
+    detail: { stationId: actor.stationId ?? null, ok: (result as { ok?: boolean }).ok ?? null, result: (result as { result?: string }).result ?? null },
+  }).catch(() => undefined);
   return ok(result);
 }

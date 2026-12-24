@@ -1,10 +1,11 @@
 import { NextRequest } from "next/server";
-import { requireRoles } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/rbac/policy";
 import { sendNotification } from "@/domain/notify";
 import { fail, ok, readJson } from "@/lib/json";
+import { writeAudit, clientIp } from "@/lib/audit";
 
 export async function POST(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "tech"]);
+  const { actor, error } = await requireAccess(req, ["admin", "tech"], "settings.manage");
   if (error) return error;
   const body = await readJson(req);
   const to = String(body.to || "");
@@ -15,5 +16,6 @@ export async function POST(req: NextRequest) {
     subject: body.subject ? String(body.subject) : "TAK Ticket test",
     body: String(body.body || "Test notification"),
   });
+  await writeAudit({ actor, action: "notify_test_send", entity: "Notification", entityId: row.id, ip: clientIp(req), detail: { channel: row.channel, status: row.status } }).catch(() => undefined);
   return ok({ ok: true, notification: row });
 }

@@ -16,6 +16,11 @@ export async function POST(req: NextRequest) {
   const totp = String(body.totp || "").trim();
   const user = await prisma.user.findUnique({ where: { username } });
   if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
+    await writeAudit({
+      actor: user ? { ...user, agentId: user.agentId, customerId: user.customerId, siteId: user.siteId } : null,
+      action: "login_failed", entity: "User", entityId: user?.id ?? null, ip: clientIp(req),
+      detail: { username, reason: !user ? "unknown_user" : !user.active ? "inactive" : "bad_password" },
+    }).catch(() => undefined);
     return fail("Sai tài khoản hoặc mật khẩu", 401);
   }
   const state = mfaLoginState(user);
@@ -23,7 +28,14 @@ export async function POST(req: NextRequest) {
     if (!totp) return NextResponse.json({ ok: false, mfaRequired: true, error: "Nhập mã xác thực 6 số" });
     const totpLimited = rateLimit(rateKey(req, `login-totp:${username}`), 10);
     if (!totpLimited.ok) return fail("Quá nhiều lần nhập mã xác thực, thử lại sau ít phút", 429);
-    if (!verifyUserTotp(user, totp)) return fail("Mã xác thực không đúng", 401);
+    if (!verifyUserTotp(user, totp)) {
+      await writeAudit({
+        actor: { ...user, agentId: user.agentId, customerId: user.customerId, siteId: user.siteId },
+        action: "login_failed", entity: "User", entityId: user.id, ip: clientIp(req),
+        detail: { username, reason: "bad_totp" },
+      }).catch(() => undefined);
+      return fail("Mã xác thực không đúng", 401);
+    }
   }
   let token: string;
   try {

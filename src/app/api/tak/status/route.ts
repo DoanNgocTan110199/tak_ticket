@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireRoles } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/rbac/policy";
 import { loadDevicesConfig } from "@/lib/config";
 import { getTakConnectionById } from "@/devices/tak/connection";
 import { getFaceBoxLastSeen } from "@/lib/facebox-presence";
@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { ok } from "@/lib/json";
 
 export async function GET(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "tech", "operator"]);
+  const { error } = await requireAccess(req, ["admin", "tech", "operator"], "device.view");
   if (error) return error;
   const cfg = loadDevicesConfig();
   const controllers = (cfg.takControllers || []).map((c) => ({
