@@ -7,6 +7,13 @@ const MAX_AGE = 12 * 60 * 60;
 export type SessionUser = {
   /** "enroll": phiên hạn chế, chỉ cài đặt MFA; vắng mặt/"ok": phiên đầy đủ */
   mfaState?: "enroll" | "ok";
+  /** RBAC-5: "change" = phiên hạn chế, phải đổi mật khẩu trước khi dùng hệ thống */
+  pwdState?: "change" | "ok";
+  /** RBAC-5: khớp User.tokenVersion, lệch là phiên đã bị thu hồi */
+  tokenVersion?: number;
+  /** RBAC-5: credential trạm (actor trạm, không phải user) */
+  stationId?: string | null;
+  laneId?: string | null;
   id: string;
   username: string;
   name: string;
@@ -74,6 +81,10 @@ export async function decodeSession(value: string | undefined | null): Promise<S
     if (!data.exp || data.exp * 1000 <= Date.now()) return null;
     return {
       mfaState: data.mfaState === "enroll" ? "enroll" : "ok",
+      pwdState: data.pwdState === "change" ? "change" : "ok",
+      tokenVersion: typeof data.tokenVersion === "number" ? data.tokenVersion : 0,
+      stationId: data.stationId ?? null,
+      laneId: data.laneId ?? null,
       id: data.id,
       username: data.username,
       name: data.name,

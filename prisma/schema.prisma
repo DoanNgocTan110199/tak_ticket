@@ -22,6 +22,7 @@ model Site {
   counters  Counter[]
   shifts    Shift[]
   approvals ApprovalRequest[]
+  stationCredentials StationCredential[]
 }
 
 model User {
@@ -627,4 +628,23 @@ model ApprovalRequest {
   @@index([status, createdAt])
   @@index([entityKey, status])
   @@index([requestedById, createdAt])
+}
+
+/// RBAC-5: credential riêng từng trạm/làn thay token dùng chung.
+/// Chỉ lưu hash SHA-256 của token, token rõ hiện đúng một lần khi cấp/đổi.
+model StationCredential {
+  id         String    @id @default(cuid())
+  name       String
+  siteId     String?
+  site       Site?     @relation(fields: [siteId], references: [id])
+  laneId     String?
+  tokenHash  String    @unique
+  active     Boolean   @default(true)
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([siteId])
+  @@index([laneId])
 }

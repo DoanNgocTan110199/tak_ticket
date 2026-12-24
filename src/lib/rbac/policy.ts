@@ -4,6 +4,7 @@ import { getActor, forbidden, unauthorized } from "@/lib/api-auth";
 import type { SessionUser } from "@/lib/session";
 import { writeAudit, clientIp } from "@/lib/audit";
 import { rolePermissions, systemRoleForLegacy, type PermissionKey } from "./catalog";
+import { STATION_PERMISSIONS } from "@/lib/station";
 
 /**
  * RBAC-1: lớp enforce tập trung.
@@ -36,6 +37,14 @@ export type ActorAccess = {
 
 /** Quyền hiệu lực của actor: UserRole trong DB, chưa backfill thì suy từ role cũ. */
 export async function actorAccess(actor: SessionUser): Promise<ActorAccess> {
+  if (actor.stationId) {
+    // RBAC-5: trạm chỉ quyền tối thiểu trong phạm vi site/làn của credential.
+    return {
+      assignments: [{ roleCode: "station", siteId: actor.siteId, counterId: null, laneId: actor.laneId ?? null, permissions: STATION_PERMISSIONS }],
+      permissions: STATION_PERMISSIONS,
+      fromLegacyFallback: false,
+    };
+  }
   if (actor.id === "token") {
     // Station token dùng chung: tạm map role tech như hiện tại;
     // credential riêng từng trạm là RBAC-5.
@@ -111,6 +120,9 @@ export async function requirePermission(
   if (actor.mfaState === "enroll") {
     return { actor, error: forbidden("Cần cài đặt MFA trước khi dùng hệ thống"), access: null };
   }
+  if (actor.pwdState === "change") {
+    return { actor, error: forbidden("Cần đổi mật khẩu tạm trước khi dùng hệ thống"), access: null };
+  }
   const mode = rbacMode();
   if (mode === "legacy") return { actor, error: null, access: null };
   const access = await actorAccess(actor);
@@ -150,6 +162,9 @@ export async function requireAccess(
   if (!actor) return { actor: null, error: unauthorized(), access: null };
   if (actor.mfaState === "enroll") {
     return { actor, error: forbidden("Cần cài đặt MFA trước khi dùng hệ thống"), access: null };
+  }
+  if (actor.pwdState === "change") {
+    return { actor, error: forbidden("Cần đổi mật khẩu tạm trước khi dùng hệ thống"), access: null };
   }
   const mode = rbacMode();
   const legacyAllowed = legacyRoles.includes(actor.role);

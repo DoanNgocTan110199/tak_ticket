@@ -41,6 +41,7 @@ export const PERMISSIONS = [
   ["approval.request", "Đề xuất việc tiền bạc cần duyệt 2 bước"],
   ["approval.approve", "Duyệt/từ chối đề xuất 2 bước trong phạm vi"],
   ["counter.manage", "Quản lý quầy bán vé"],
+  ["station.manage", "Cấp/thu hồi credential trạm cổng"],
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number][0];
@@ -102,7 +103,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
     legacyRole: "tech",
     permissions: [
       "ticket.view", "gate.validate", "gate.manual_open", "device.manage",
-      "offline.sync", "settings.manage", "audit.view",
+      "offline.sync", "settings.manage", "audit.view", "station.manage",
     ],
   },
   {
