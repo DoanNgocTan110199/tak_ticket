@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRoles } from "@/lib/api-auth";
+import { writeAudit, clientIp } from "@/lib/audit";
 import { customerCode } from "@/lib/ids";
 import { fail, ok, readJson } from "@/lib/json";
 
@@ -49,9 +50,29 @@ export async function POST(req: NextRequest) {
       phone: body.phone ? String(body.phone) : null,
       email: body.email ? String(body.email) : null,
       memberNo: body.memberNo ? String(body.memberNo) : null,
-      memberActive: body.memberActive === false ? false : true,
+      // Không gửi memberActive khi cập nhật thì giữ nguyên trạng thái hiện có
+      memberActive: body.memberActive === undefined ? undefined : body.memberActive !== false,
       cardCode: body.cardCode ? String(body.cardCode) : null,
     },
   });
   return ok({ ok: true, item });
+}
+
+export async function DELETE(req: NextRequest) {
+  const { actor, error } = await requireRoles(req, ["admin"]);
+  if (error) return error;
+  const id = req.nextUrl.searchParams.get("id");
+  if (!id) return fail("id bắt buộc");
+  const customer = await prisma.customer.findUnique({
+    where: { id },
+    include: { _count: { select: { orders: true, tickets: true } } },
+  });
+  if (!customer) return fail("Không tìm thấy khách hàng", 404);
+  if (customer._count.orders > 0 || customer._count.tickets > 0) {
+    return fail("Khách hàng đã có đơn hàng/vé nên không thể xóa. Hãy sửa thông tin nếu cần.", 409);
+  }
+  await prisma.user.updateMany({ where: { customerId: id }, data: { customerId: null } });
+  await prisma.customer.delete({ where: { id } });
+  await writeAudit({ actor, action: "delete", entity: "Customer", entityId: id, ip: clientIp(req) });
+  return ok({ ok: true });
 }
