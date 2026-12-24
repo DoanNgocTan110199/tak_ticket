@@ -238,6 +238,8 @@ model Order {
   cashierId   String?
   cashier     User?       @relation("CashierOrders", fields: [cashierId], references: [id])
   voucherCode String?
+  /// true khi đơn đã giành một lượt voucher (usedCount đã tăng) lúc tạo đơn
+  voucherClaimed Boolean  @default(false)
   subtotal    Int         @default(0)
   discount    Int         @default(0)
   total       Int         @default(0)

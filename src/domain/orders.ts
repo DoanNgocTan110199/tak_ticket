@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { applyVoucher, effectivePrice } from "@/domain/pricing";
 import { consumeHoldsForOrder, releaseHoldsForOrder, reserveCapacity } from "@/domain/inventory";
+import { claimVoucherUse, releaseVoucherForOrder } from "@/domain/voucher";
 import { notifyTicketsIssued } from "@/domain/notify";
 import { issueInvoice } from "@/domain/invoice";
 import { enqueueOrderIssued, enqueueRefund } from "@/domain/integration-jobs";
@@ -95,6 +96,22 @@ export async function createOrder(input: {
     include: { items: true },
   });
 
+  // Giành lượt voucher ngay khi tạo đơn (UPDATE có điều kiện, nguyên tử):
+  // voucher còn 1 lượt mà hai đơn cùng lúc thì chỉ một đơn được giảm giá,
+  // đơn thua bị từ chối rõ ràng thay vì âm thầm tính giá gốc hoặc giảm hai lần.
+  // Đơn huỷ/hết hạn trước khi phát hành sẽ nhả lượt (releaseVoucherForOrder).
+  if (voucher && discount > 0) {
+    const claimed = await claimVoucherUse(voucher.code);
+    if (!claimed) {
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { status: "cancelled", voucherCode: null, discount: 0, total: subtotal, note: "Voucher đã hết lượt" },
+      });
+      return { ok: false as const, error: "Voucher đã hết lượt sử dụng" };
+    }
+    await prisma.order.update({ where: { id: order.id }, data: { voucherClaimed: true } });
+  }
+
   for (const line of lines) {
     const product = byId.get(line.productId)!;
     const reserved = await reserveCapacity({
@@ -107,6 +124,7 @@ export async function createOrder(input: {
     if (!reserved.ok) {
       await prisma.order.update({ where: { id: order.id }, data: { status: "cancelled" } });
       await releaseHoldsForOrder(order.id);
+      await releaseVoucherForOrder(order.id);
       return { ok: false as const, error: reserved.error };
     }
   }
@@ -156,30 +174,50 @@ export async function payOrder(input: {
     return { ok: false as const, error: "Thanh toán thất bại" };
   }
 
-  if (input.method === "agent_credit") {
-    if (!order.agent || order.agent.status !== "approved") {
-      return { ok: false as const, error: "Không dùng được công nợ đại lý" };
-    }
-    if (order.agent.creditUsed + order.total > order.agent.creditLimit) {
-      return { ok: false as const, error: "Đại lý vượt hạn mức công nợ" };
-    }
-    await prisma.agent.update({
-      where: { id: order.agent.id },
-      data: { creditUsed: { increment: order.total } },
-    });
+  if (input.method === "agent_credit" && (!order.agent || order.agent.status !== "approved")) {
+    return { ok: false as const, error: "Không dùng được công nợ đại lý" };
   }
 
-  const payment = await prisma.payment.create({
-    data: {
-      orderId: order.id,
-      method,
-      status: "success",
-      amount: order.total,
-      providerRef: `pay_${Date.now()}`,
-      confirmedBy: method === "simulated" ? "simulate" : "manual",
-      paidAt: new Date(),
-    },
-  });
+  // Một transaction cho cả ba việc: giành quyền thanh toán đơn (chống hai lần
+  // thu cùng một đơn), trừ hạn mức đại lý bằng UPDATE có điều kiện
+  // creditUsed + total <= creditLimit (nguyên tử, hai đơn đồng thời không
+  // vượt hạn mức), và ghi Payment success. Bất kỳ bước nào thất bại thì
+  // rollback toàn bộ: không trừ hạn mức, không ghi thanh toán, không phát hành.
+  let payment;
+  try {
+    payment = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.order.updateMany({
+        where: { id: order.id, status: { in: ["pending_payment", "draft"] } },
+        data: { status: "paid" },
+      });
+      if (!claimed.count) throw new Error("ORDER_ALREADY_PAYING");
+      if (input.method === "agent_credit") {
+        const deducted = await tx.$executeRaw`
+          UPDATE "Agent"
+          SET "creditUsed" = "creditUsed" + ${order.total}
+          WHERE "id" = ${order.agent!.id}
+            AND "status" = 'approved'
+            AND "creditUsed" + ${order.total} <= "creditLimit"`;
+        if (deducted !== 1) throw new Error("AGENT_CREDIT_LIMIT");
+      }
+      return tx.payment.create({
+        data: {
+          orderId: order.id,
+          method,
+          status: "success",
+          amount: order.total,
+          providerRef: `pay_${Date.now()}`,
+          confirmedBy: method === "simulated" ? "simulate" : "manual",
+          paidAt: new Date(),
+        },
+      });
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "";
+    if (msg === "AGENT_CREDIT_LIMIT") return { ok: false as const, error: "Đại lý vượt hạn mức công nợ" };
+    if (msg === "ORDER_ALREADY_PAYING") return { ok: false as const, error: "Đơn đang được thanh toán, thử lại sau" };
+    throw e;
+  }
 
   const issued = await finalizePaidOrder(order.id);
   if (!issued.ok) return issued;
@@ -192,22 +230,33 @@ const fullOrder = (id: string) =>
     include: { items: { include: { product: true } }, tickets: true, payments: true, customer: true, invoices: true },
   });
 
-/** Đơn đã có thanh toán thành công → chuyển paid, trừ voucher, chốt tồn, phát hành vé. Gọi lặp an toàn. */
+/**
+ * Đơn đã có thanh toán thành công → chuyển paid, chốt tồn, phát hành vé. Gọi lặp an toàn.
+ * Lượt voucher đã được giành lúc tạo đơn (voucherClaimed); đơn cũ tạo trước
+ * thay đổi này (voucherClaimed = false mà có giảm giá) thì giành tại đây bằng
+ * UPDATE có điều kiện, giành không được thì không phát hành để xử lý tay.
+ */
 export async function finalizePaidOrder(orderId: string) {
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) return { ok: false as const, error: "Không tìm thấy đơn" };
   if (order.status === "pending_payment" || order.status === "draft") {
-    const upd = await prisma.order.updateMany({ where: { id: orderId, status: order.status }, data: { status: "paid" } });
-    if (upd.count) {
-      if (order.voucherCode) {
-        await prisma.voucher.updateMany({ where: { code: order.voucherCode }, data: { usedCount: { increment: 1 } } });
+    await prisma.order.updateMany({ where: { id: orderId, status: order.status }, data: { status: "paid" } });
+  }
+  const fresh = await prisma.order.findUnique({ where: { id: orderId } });
+  if (!fresh) return { ok: false as const, error: "Không tìm thấy đơn" };
+  if (fresh.status === "paid" || fresh.status === "issuing") {
+    if (fresh.voucherCode && fresh.discount > 0 && !fresh.voucherClaimed) {
+      const claimed = await claimVoucherUse(fresh.voucherCode);
+      if (!claimed) {
+        return { ok: false as const, error: "Voucher đã hết lượt sử dụng — cần xử lý thủ công trước khi phát hành" };
       }
-      await consumeHoldsForOrder(orderId);
-      await prisma.payment.updateMany({
-        where: { orderId, status: "pending" },
-        data: { status: "failed", note: "Đơn đã thanh toán bằng phương thức khác" },
-      });
+      await prisma.order.update({ where: { id: orderId }, data: { voucherClaimed: true } });
     }
+    await consumeHoldsForOrder(orderId);
+    await prisma.payment.updateMany({
+      where: { orderId, status: "pending" },
+      data: { status: "failed", note: "Đơn đã thanh toán bằng phương thức khác" },
+    });
   }
   return issueTickets(orderId);
 }
@@ -297,6 +346,11 @@ export async function cancelOrder(
     data: { status: "failed", note: "Đơn bị huỷ" },
   });
   await releaseHoldsForOrder(orderId);
+  // Chỉ nhả lượt voucher khi đơn chưa thu tiền/chưa phát hành; vé đã phát hành
+  // rồi hoàn thì lượt voucher coi như đã dùng.
+  if (order.status === "draft" || order.status === "pending_payment") {
+    await releaseVoucherForOrder(orderId);
+  }
 
   let refund = null;
   if (refundable > 0 && paidBy) {

@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import QRCode from "qrcode";
 import { prisma } from "@/lib/db";
 import { releaseHoldsForOrder } from "@/domain/inventory";
+import { releaseVoucherForOrder } from "@/domain/voucher";
 import { finalizePaidOrder } from "@/domain/orders";
 import { buildVietQrPayload } from "@/integrations/vietqr";
 import {
@@ -100,7 +101,10 @@ export async function expireDuePayments() {
       where: { id: p.orderId, status: "pending_payment" },
       data: { status: "cancelled", note: "Hết hạn chờ chuyển khoản" },
     });
-    if (order.count) await releaseHoldsForOrder(p.orderId);
+    if (order.count) {
+      await releaseHoldsForOrder(p.orderId);
+      await releaseVoucherForOrder(p.orderId);
+    }
   }
   return due.length;
 }
