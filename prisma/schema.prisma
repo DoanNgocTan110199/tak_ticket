@@ -34,6 +34,10 @@ model User {
   customerId   String?
   customer     Customer? @relation(fields: [customerId], references: [id])
   mfaEnabled   Boolean  @default(false)
+  /// Secret TOTP đã mã hoá AES-256-GCM (enc:v1:), không bao giờ trả qua API
+  mfaSecretEnc String?
+  /// Secret TOTP đang chờ xác nhận khi enroll
+  mfaPendingSecretEnc String?
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

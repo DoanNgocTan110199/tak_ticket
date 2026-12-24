@@ -1,35 +1,15 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
+import { decryptSecret, encryptSecret } from "@/lib/secret-crypto";
 import { prisma } from "@/lib/db";
 import { SETTING_BY_KEY, SETTING_DEFS, validateSetting, type SettingDef } from "@/lib/app-settings-defs";
 
 export type SettingSource = "db" | "env" | "default";
 export type ResolvedSettings = Record<string, { value: string; source: SettingSource }>;
 
-const ENC_PREFIX = "enc:v1:";
+const encrypt = encryptSecret;
+const decrypt = decryptSecret;
+
 const CACHE_MS = 5000;
 const g = globalThis as unknown as { __takSettings?: { at: number; data: ResolvedSettings } };
-
-// Khoá mã hoá bí mật lấy từ STATION_UI_SECRET (vẫn nằm ở .env vì là hạ tầng)
-const encKey = () => createHash("sha256").update(process.env.STATION_UI_SECRET || "tak-ticket-dev-secret").digest();
-
-function encrypt(plain: string) {
-  const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", encKey(), iv);
-  const body = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return ENC_PREFIX + Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
-}
-
-function decrypt(stored: string): string | null {
-  if (!stored.startsWith(ENC_PREFIX)) return stored;
-  try {
-    const buf = Buffer.from(stored.slice(ENC_PREFIX.length), "base64");
-    const d = createDecipheriv("aes-256-gcm", encKey(), buf.subarray(0, 12));
-    d.setAuthTag(buf.subarray(12, 28));
-    return Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString("utf8");
-  } catch {
-    return null; // đổi STATION_UI_SECRET → không giải mã được, coi như chưa nhập
-  }
-}
 
 export function invalidateSettings() {
   g.__takSettings = undefined;

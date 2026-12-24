@@ -5,6 +5,8 @@ export const SESSION_COOKIE = "tak_ticket_session";
 const MAX_AGE = 12 * 60 * 60;
 
 export type SessionUser = {
+  /** "enroll": phiên hạn chế, chỉ cài đặt MFA; vắng mặt/"ok": phiên đầy đủ */
+  mfaState?: "enroll" | "ok";
   id: string;
   username: string;
   name: string;
@@ -14,12 +16,26 @@ export type SessionUser = {
   customerId: string | null;
 };
 
+/**
+ * Khoá ký phiên: SESSION_SECRET hoặc STATION_UI_SECRET.
+ * Production thiếu khoá đủ mạnh (>= 32 ký tự) thì từ chối ký/xác thực phiên,
+ * không rơi về giá trị mặc định. Dev/test vẫn chạy bằng khoá dev.
+ */
+export function sessionSecret(): string {
+  const value = process.env.SESSION_SECRET?.trim() || process.env.STATION_UI_SECRET?.trim() || "";
+  if (process.env.NODE_ENV === "production") {
+    if (value.length < 32) {
+      throw new Error(
+        "Thiếu SESSION_SECRET/STATION_UI_SECRET đủ mạnh (>= 32 ký tự) ở production — từ chối tạo phiên đăng nhập",
+      );
+    }
+    return value;
+  }
+  return value || "dev-ticket-secret";
+}
+
 function secret() {
-  return (
-    process.env.STATION_UI_SECRET?.trim() ||
-    process.env.STATION_API_TOKEN?.trim() ||
-    "dev-ticket-secret"
-  );
+  return sessionSecret();
 }
 
 function toHex(buf: ArrayBuffer) {
@@ -57,6 +73,7 @@ export async function decodeSession(value: string | undefined | null): Promise<S
     };
     if (!data.exp || data.exp * 1000 <= Date.now()) return null;
     return {
+      mfaState: data.mfaState === "enroll" ? "enroll" : "ok",
       id: data.id,
       username: data.username,
       name: data.name,
