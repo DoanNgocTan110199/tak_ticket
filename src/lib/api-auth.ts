@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readSessionFromRequest, type SessionUser } from "@/lib/session";
 import { prisma } from "@/lib/db";
 import { findStationByToken } from "@/lib/station";
-import { writeAudit, clientIp } from "@/lib/audit";
+import { writeAudit, clientIp, auditAccessDenied } from "@/lib/audit";
 
 export function getStationToken(): string {
   return process.env.STATION_API_TOKEN?.trim() || "";
@@ -100,6 +100,9 @@ export async function requireRoles(req: NextRequest, roles: string[]) {
   if (actor.pwdState === "change") {
     return { actor, error: NextResponse.json({ ok: false, error: "Cần đổi mật khẩu tạm trước khi dùng hệ thống", mustChangePassword: true }, { status: 403 }) };
   }
-  if (!hasRole(actor, roles)) return { actor, error: forbidden() };
+  if (!hasRole(actor, roles)) {
+    await auditAccessDenied(req, actor, "legacy.role", { legacyRoles: roles });
+    return { actor, error: forbidden() };
+  }
   return { actor, error: null as NextResponse | null };
 }

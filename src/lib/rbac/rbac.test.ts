@@ -102,7 +102,9 @@ test("legacy giữ hành vi cũ, shadow không chặn nhưng ghi audit, enforce 
   const before = await prisma.auditLog.count();
   res = await policy.requirePermission(await reqFor(customer), "payment.confirm_manual");
   assert.equal(res.error?.status, 403);
-  assert.equal(await prisma.auditLog.count(), before, "enforce chặn không ghi dữ liệu nghiệp vụ");
+  // RBAC-7: enforce chặn ghi audit access_denied (truy vết), không ghi dữ liệu nghiệp vụ khác.
+  assert.equal(await prisma.auditLog.count(), before + 1, "enforce chặn ghi đúng 1 audit access_denied");
+  assert.ok(await prisma.auditLog.count({ where: { action: "access_denied" } }) >= 1);
 
   // RBAC-4: thu ngân không còn payment.confirm_manual, chỉ approval.request.
   res = await policy.requirePermission(await reqFor(cashier), "payment.confirm_manual");

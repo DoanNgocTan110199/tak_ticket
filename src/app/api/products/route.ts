@@ -1,12 +1,11 @@
 import { NextRequest } from "next/server";
 import { requireAccess } from "@/lib/rbac/policy";
 import { prisma } from "@/lib/db";
-import { requireRoles } from "@/lib/api-auth";
 import { writeAudit, clientIp } from "@/lib/audit";
 import { fail, ok, readJson } from "@/lib/json";
 
 export async function GET(req: NextRequest) {
-  const { error } = await requireRoles(req, ["admin", "cashier", "agent", "operator", "customer", "tech"]);
+  const { error } = await requireAccess(req, ["admin", "cashier", "agent", "operator", "customer", "tech"], "ticket.view");
   if (error) return error;
   const items = await prisma.ticketProduct.findMany({ include: { prices: true }, orderBy: { name: "asc" } });
   return ok({ items });

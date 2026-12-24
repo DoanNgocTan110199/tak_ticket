@@ -28,12 +28,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { error } = await requireAccess(req, ["admin", "cashier"], "customer.manage");
+  const { actor, error } = await requireAccess(req, ["admin", "cashier"], "customer.manage");
   if (error) return error;
   const body = await readJson(req);
   const name = String(body.name || "").trim();
   if (!name) return fail("name bắt buộc");
   const code = String(body.code || customerCode());
+  const before = await prisma.customer.findUnique({ where: { code } }).catch(() => null);
   const item = await prisma.customer.upsert({
     where: { code },
     create: {
@@ -55,6 +56,7 @@ export async function POST(req: NextRequest) {
       cardCode: body.cardCode ? String(body.cardCode) : null,
     },
   });
+  await writeAudit({ actor, action: before ? "customer_update" : "customer_create", entity: "Customer", entityId: item.id, ip: clientIp(req), detail: { code: item.code, before: before ? { name: before.name, memberActive: before.memberActive } : null, after: { name: item.name, memberActive: item.memberActive } } }).catch(() => undefined);
   return ok({ ok: true, item });
 }
 

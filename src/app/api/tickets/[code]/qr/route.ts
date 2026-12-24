@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
 import QRCode from "qrcode";
 import { prisma } from "@/lib/db";
-import { forbidden, requireRoles } from "@/lib/api-auth";
+import { forbidden } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/rbac/policy";
 import { fail, ok } from "@/lib/json";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ code: string }> }) {
-  const { actor, error } = await requireRoles(req, ["admin", "cashier", "operator", "agent", "customer", "tech"]);
+  const { actor, error } = await requireAccess(req, ["admin", "cashier", "operator", "agent", "customer", "tech"], "ticket.view");
   if (error) return error;
   const { code } = await ctx.params;
   const ticket = await prisma.ticket.findUnique({

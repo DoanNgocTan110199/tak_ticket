@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { forbidden, requireRoles } from "@/lib/api-auth";
+import { forbidden } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/rbac/policy";
 import { canAccessOrder } from "@/lib/order-access";
 import { ingestBankTransaction, paymentStatus } from "@/domain/payments";
 import { paymentConfig } from "@/integrations/bank-webhook";
@@ -12,7 +13,7 @@ import { fail, ok, readJson } from "@/lib/json";
  * Chỉ bật khi PAYMENT_SIMULATE=true (môi trường demo / chưa có tài khoản SePay, Casso).
  */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { actor, error } = await requireRoles(req, ["admin", "cashier", "agent", "customer"]);
+  const { actor, error } = await requireAccess(req, ["admin", "cashier", "agent", "customer"], "order.view");
   if (error) return error;
   const cfg = await paymentConfig();
   if (!cfg.simulateAllowed) return forbidden("Giả lập thanh toán đang tắt (Tham số hệ thống › Thanh toán)");

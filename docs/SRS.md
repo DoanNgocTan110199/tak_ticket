@@ -416,3 +416,35 @@ chung. Plan xây lại chia RBAC-0..7, mỗi giai đoạn PR riêng + test hai c
   permission từ `/api/auth/me` (enforce ẩn theo permission; legacy/shadow giữ
   fallback role cũ), server vẫn là chốt cuối.
 - Chưa làm: audit chuẩn toàn route + ma trận test toàn hệ (RBAC-7).
+
+**RBAC-7 Audit chuẩn + ma trận test toàn route (khép plan RBAC):**
+- Audit mọi mutation: bổ sung thiết bị/cổng/làn/controller/FaceBox CRUD, cấu
+  hình trạm, voucher, khách hàng, job tích hợp chạy tay, gửi thử thông báo,
+  offline enqueue/sync, đăng ký khách, đăng xuất, soát vé tại cổng (actor +
+  kết quả). Thay đổi nhạy cảm ghi before/after (thiết bị, cấu hình trạm,
+  voucher, khách hàng, role/gán quyền từ RBAC-6).
+- Bị từ chối quyền (403) ghi audit `access_denied` kèm permission/đường dẫn/
+  vai trò; đăng nhập sai (sai mật khẩu, tài khoản khóa, sai mã MFA) ghi
+  `login_failed` kèm lý do. Audit tự che secret/token/mật khẩu/API key trong
+  detail (đệ quy) và cắt detail quá dài — không bao giờ lưu giá trị bí mật.
+- Route còn dùng danh sách role viết tay (thiết bị, sự kiện, barrier, offline,
+  trạng thái TAK, QR vé, chi tiết/simulate thanh toán, danh mục sản phẩm/địa
+  điểm, soát vé) chuyển sang cổng permission tập trung; catalog thêm
+  `device.view` (soát cổng/thu ngân/quản lý điểm/kỹ thuật xem thiết bị).
+- Test ma trận tự động (`src/lib/rbac/rbac7.test.ts`, chạy trong `npm test`):
+  manifest khai báo đủ 57 route (48 protected + 9 công khai chủ đích kèm lý
+  do: đăng nhập/đăng xuất, danh mục shop, đăng ký khách, 2 webhook ngân hàng,
+  3 route FaceBox P11 chờ thiết bị); thêm route mới quên khai báo là test đỏ.
+  Mọi route protected gọi không đăng nhập phải 401; khách gọi API quản
+  trị/tiền bạc ở enforce phải 403 + audit `access_denied` + DB không đổi;
+  mutation route nào cũng phải ghi audit hoặc nằm trong ngoại lệ ghi rõ
+  (webhook có WebhookCallLog, approvals audit ở domain, FaceBox P11).
+- **Checklist bật enforce an toàn:** (1) chạy migration + `npm run db:rbac`;
+  (2) đặt `RBAC_MODE=shadow`, vận hành thử và rà audit `rbac_shadow_deny`
+  đến khi hết lệch ngoài dự kiến; (3) hướng dẫn quầy mở ca, cấp credential
+  riêng từng trạm, tạo tài khoản duyệt thứ hai cho việc trên ngưỡng;
+  (4) chuyển `RBAC_MODE=enforce`, theo dõi audit `access_denied` những ngày
+  đầu; (5) rollback chỉ đổi cờ về `legacy` (thu hồi phiên vẫn luôn bật).
+- Ngoài RBAC còn lại: GĐ3 email thật/combo sinh vé thành phần, GĐ4 xuất
+  Excel/sao lưu/giám sát, P11 thiết bị thật (gồm xác thực nguồn FaceBox
+  webhook và tắt token trạm dùng chung cũ theo ngày Đoàn chốt).

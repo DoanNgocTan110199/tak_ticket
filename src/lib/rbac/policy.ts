@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getActor, forbidden, unauthorized } from "@/lib/api-auth";
 import type { SessionUser } from "@/lib/session";
-import { writeAudit, clientIp } from "@/lib/audit";
+import { writeAudit, clientIp, auditAccessDenied } from "@/lib/audit";
 import { rolePermissions, systemRoleForLegacy, type PermissionKey } from "./catalog";
 import { STATION_PERMISSIONS } from "@/lib/station";
 
@@ -139,7 +139,10 @@ export async function requirePermission(
     }).catch(() => undefined);
     return { actor, error: null, access };
   }
-  if (!allowed) return { actor, error: forbidden(`Thiếu quyền ${permission}`), access };
+  if (!allowed) {
+    await auditAccessDenied(req, actor, permission, { mode });
+    return { actor, error: forbidden(`Thiếu quyền ${permission}`), access };
+  }
   return { actor, error: null, access };
 }
 
@@ -169,6 +172,7 @@ export async function requireAccess(
   const mode = rbacMode();
   const legacyAllowed = legacyRoles.includes(actor.role);
   if (mode === "legacy") {
+    if (!legacyAllowed) await auditAccessDenied(req, actor, permission, { mode, legacyRoles });
     return { actor, error: legacyAllowed ? null : forbidden(), access: null };
   }
   const access = await actorAccess(actor);
@@ -193,10 +197,14 @@ export async function requireAccess(
         },
       }).catch(() => undefined);
     }
+    if (!legacyAllowed) await auditAccessDenied(req, actor, permission, { mode, legacyRoles });
     return { actor, error: legacyAllowed ? null : forbidden(), access };
   }
   // enforce
-  if (!permissionAllowed) return { actor, error: forbidden(`Thiếu quyền ${permission}`), access };
+  if (!permissionAllowed) {
+    await auditAccessDenied(req, actor, permission, { mode, siteId: scope?.siteId ?? null });
+    return { actor, error: forbidden(`Thiếu quyền ${permission}`), access };
+  }
   return { actor, error: null, access };
 }
 
@@ -258,5 +266,6 @@ export async function assertSiteAllowed(
     }).catch(() => undefined);
     return null;
   }
+  await auditAccessDenied(req, actor, "site.scope", { siteId, siteIds: ids });
   return forbidden("Địa điểm ngoài phạm vi phụ trách của tài khoản");
 }

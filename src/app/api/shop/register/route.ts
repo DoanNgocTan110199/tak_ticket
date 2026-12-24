@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/password";
 import { customerCode } from "@/lib/ids";
 import { attachSession, encodeSession } from "@/lib/session";
 import { fail, readJson } from "@/lib/json";
+import { writeAudit, clientIp } from "@/lib/audit";
 
 export async function POST(req: NextRequest) {
   const body = await readJson(req);
@@ -39,6 +40,7 @@ export async function POST(req: NextRequest) {
     agentId: null,
     customerId: customer.id,
   });
+  await writeAudit({ action: "customer_register", entity: "Customer", entityId: customer.id, ip: clientIp(req), detail: { username: user.username } }).catch(() => undefined);
   const res = NextResponse.json({ ok: true, customer, user: { username: user.username, role: user.role } });
   attachSession(res, token);
   return res;
