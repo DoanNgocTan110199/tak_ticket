@@ -38,6 +38,8 @@ export const PERMISSIONS = [
   ["audit.view", "Xem nhật ký kiểm toán"],
   ["integration.manage", "Quản lý tích hợp/job (MISA, ngân hàng)"],
   ["shift.open_close", "Mở/đóng ca thu ngân, chốt tiền ca mình"],
+  ["approval.request", "Đề xuất việc tiền bạc cần duyệt 2 bước"],
+  ["approval.approve", "Duyệt/từ chối đề xuất 2 bước trong phạm vi"],
   ["counter.manage", "Quản lý quầy bán vé"],
 ] as const;
 
@@ -64,19 +66,22 @@ export const SYSTEM_ROLES: SystemRole[] = [
       "payment.confirm_manual", "bank.view", "bank.match", "voucher.view",
       "agent.view", "customer.view", "customer.manage", "gate.validate",
       "gate.manual_open", "report.view_site", "audit.view", "shift.open_close", "counter.manage",
+      "approval.request", "approval.approve",
     ],
   },
   {
     code: "cashier",
     name: "Thu ngân",
     legacyRole: "cashier",
-    // RBAC-1 giữ tương đương quyền hiện tại để shadow không báo lệch giả;
-    // tách maker-checker (bỏ confirm_manual/refund.approve khỏi cashier) ở RBAC-4.
+    // RBAC-4 maker-checker: thu ngân chỉ đề xuất việc tiền bạc trên ngưỡng,
+    // không tự duyệt/xác nhận thủ công/khớp tay (dưới ngưỡng xử lý trực tiếp
+    // qua approval.request theo ngưỡng cấu hình).
     permissions: [
-      "ticket.sell", "ticket.view", "ticket.refund.request", "ticket.refund.approve",
+      "ticket.sell", "ticket.view", "ticket.refund.request",
       "ticket.exchange", "order.view", "order.create", "order.cancel", "payment.collect",
-      "payment.confirm_manual", "bank.view", "bank.match", "voucher.view",
+      "bank.view", "voucher.view",
       "customer.view", "customer.manage", "shift.open_close", "report.view_site",
+      "approval.request",
     ],
   },
   {
@@ -89,7 +94,7 @@ export const SYSTEM_ROLES: SystemRole[] = [
     code: "accountant",
     name: "Kế toán/Đối soát",
     legacyRole: null,
-    permissions: ["order.view", "ticket.view", "bank.view", "report.view_site", "report.view_all", "audit.view"],
+    permissions: ["order.view", "ticket.view", "bank.view", "report.view_site", "report.view_all", "audit.view", "approval.request"],
   },
   {
     code: "tech",

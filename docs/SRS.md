@@ -356,3 +356,24 @@ chung. Plan xây lại chia RBAC-0..7, mỗi giai đoạn PR riêng + test hai c
   thu ngân xem phạm vi điểm mình ở enforce.
 - Chưa làm: maker-checker (RBAC-4), thu hồi phiên/station credential
   (RBAC-5), UI quản trị role (RBAC-6), audit chuẩn (RBAC-7).
+
+**RBAC-4 Duyệt 2 bước (maker-checker):**
+- Schema `ApprovalRequest` (migration `20261224100000_rbac4_approval`):
+  đề xuất → duyệt/từ chối/hết hạn, người đề xuất không tự duyệt, lý do đề
+  xuất và lý do duyệt/từ chối bắt buộc ở enforce, audit đầy đủ, đề xuất
+  trùng đối tượng đang chờ không nhân đôi, duyệt thực thi đúng một lần
+  (giành quyền nguyên tử pending → processing).
+- Áp cho hoàn vé, đổi vé, xác nhận thanh toán thủ công, khớp tay ngân hàng,
+  tạo/sửa hạn mức đại lý. Số tiền trên ngưỡng `APPROVAL_THRESHOLD_VND`
+  (mặc định đề xuất 500.000đ, sửa ở Tham số hệ thống hoặc .env — Đoàn chỉnh
+  theo vận hành, chưa phải chốt cuối) phải chờ người khác duyệt; dưới ngưỡng
+  xử lý trực tiếp. Hạn duyệt `APPROVAL_EXPIRY_HOURS` mặc định 72 giờ.
+- Thu ngân ở enforce chỉ còn `approval.request` (bỏ `ticket.refund.approve`,
+  `payment.confirm_manual`, `bank.match`); quản lý điểm/admin có
+  `approval.approve` trong phạm vi site. Legacy/shadow giữ hành vi cũ,
+  shadow ghi audit `rbac_shadow_deny` khi việc trên ngưỡng thực thi ngay.
+- Đề xuất chưa duyệt không đổi trạng thái vé/tiền nên không trừ tiền ca
+  RBAC-3; hoàn đã duyệt mới ghi RefundRequest và vào chốt ca. Màn
+  `/approvals` (Chờ duyệt) theo tên nghiệp vụ: hàng đợi duyệt + đề xuất của tôi.
+- Chưa làm: thu hồi phiên/station credential (RBAC-5), UI quản trị role
+  (RBAC-6), audit chuẩn toàn route (RBAC-7).
