@@ -3,6 +3,8 @@ import { forbidden, getActor, hasRole, unauthorized } from "@/lib/api-auth";
 import { processCredential } from "@/domain/gate-access";
 import { fail, ok, readJson } from "@/lib/json";
 import { rateKey, rateLimit } from "@/lib/rate-limit";
+import { actorAccess, assertSiteAllowed } from "@/lib/rbac/policy";
+import { prisma } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
   const limited = rateLimit(rateKey(req, "gate"));
@@ -15,6 +17,12 @@ export async function POST(req: NextRequest) {
   const ticketCode = String(body.ticketCode || body.qr || "").trim();
   const laneId = String(body.laneId || "").trim();
   if (!ticketCode || !laneId) return fail("ticketCode và laneId bắt buộc");
+  // RBAC-3: soát cổng chỉ thao tác làn thuộc site mình (enforce; station token RBAC-5).
+  if (actor.id !== "token") {
+    const lane = await prisma.deviceLane.findUnique({ where: { id: laneId }, include: { gate: { select: { siteId: true } } } });
+    const scopeError = await assertSiteAllowed(req, actor, await actorAccess(actor), lane?.gate?.siteId, "DeviceLane");
+    if (scopeError) return scopeError;
+  }
   const result = await processCredential({
     ticketCode,
     laneId,

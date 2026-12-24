@@ -19,6 +19,8 @@ model Site {
   users     User[]
   orders    Order[]
   userRoles UserRole[]
+  counters  Counter[]
+  shifts    Shift[]
 }
 
 model User {
@@ -49,6 +51,7 @@ model User {
   auditLogs    AuditLog[]
   orders       Order[]  @relation("CashierOrders")
   userRoles    UserRole[]
+  shifts       Shift[]
 }
 
 /// RBAC-1 (plan xây lại phân quyền 24/12/2026): permission catalog module.action,
@@ -91,6 +94,7 @@ model UserRole {
   siteId    String?
   site      Site?    @relation(fields: [siteId], references: [id])
   counterId String?
+  counter   Counter? @relation(fields: [counterId], references: [id])
   laneId    String?
   createdAt DateTime @default(now())
 
@@ -294,6 +298,11 @@ model Order {
   agent       Agent?      @relation(fields: [agentId], references: [id])
   cashierId   String?
   cashier     User?       @relation("CashierOrders", fields: [cashierId], references: [id])
+  /// RBAC-3: quầy/ca thu ngân bán đơn (đơn cũ null vẫn đọc được)
+  counterId   String?
+  counter     Counter?    @relation(fields: [counterId], references: [id])
+  shiftId     String?
+  shift       Shift?      @relation(fields: [shiftId], references: [id])
   voucherCode String?
   /// true khi đơn đã giành một lượt voucher (usedCount đã tăng) lúc tạo đơn
   voucherClaimed Boolean  @default(false)
@@ -538,4 +547,47 @@ model WebhookCallLog {
   createdAt    DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// RBAC-3: quầy bán vé tại một địa điểm.
+model Counter {
+  id        String     @id @default(cuid())
+  siteId    String
+  site      Site       @relation(fields: [siteId], references: [id])
+  code      String
+  name      String
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  shifts    Shift[]
+  orders    Order[]
+  userRoles UserRole[]
+
+  @@unique([siteId, code])
+  @@index([siteId])
+}
+
+/// RBAC-3: ca thu ngân — mở ca, bán trong ca, đóng ca chốt tiền.
+model Shift {
+  id           String    @id @default(cuid())
+  counterId    String
+  counter      Counter   @relation(fields: [counterId], references: [id])
+  siteId       String
+  site         Site      @relation(fields: [siteId], references: [id])
+  cashierId    String
+  cashier      User      @relation(fields: [cashierId], references: [id])
+  /// open | closed
+  status       String    @default("open")
+  openingCash  Int       @default(0)
+  expectedCash Int?
+  countedCash  Int?
+  cashDiff     Int?
+  qrTotal      Int?
+  note         String?
+  openedAt     DateTime  @default(now())
+  closedAt     DateTime?
+  orders       Order[]
+
+  @@index([cashierId, status])
+  @@index([siteId, openedAt])
 }

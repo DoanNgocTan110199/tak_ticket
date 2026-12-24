@@ -61,6 +61,16 @@ export async function syncRbac(prisma: PrismaClient): Promise<RbacSyncReport> {
     backfilledUsers += 1;
   }
 
+  // RBAC-3: mỗi địa điểm có sẵn Quầy 1 để mở ca ngay; không ghi đè quầy đã tạo.
+  const sites = await prisma.site.findMany({ select: { id: true } });
+  for (const site of sites) {
+    await prisma.counter.upsert({
+      where: { siteId_code: { siteId: site.id, code: "Q1" } },
+      create: { siteId: site.id, code: "Q1", name: "Quầy 1" },
+      update: {},
+    });
+  }
+
   return {
     permissions: PERMISSIONS.length,
     roles: SYSTEM_ROLES.length,
