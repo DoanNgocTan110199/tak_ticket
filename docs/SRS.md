@@ -286,3 +286,30 @@ Cả bốn ca có test đồng thời tự động trên DB SQLite tạm: `src/d
   canonical/sitemap dùng đúng tên miền công khai.
 - Không đụng P11/thiết bị; combo hiển thị theo sản phẩm thật, logic sinh vé
   thành phần và duyệt hoàn/đổi 2 bước vẫn là giai đoạn sau.
+
+## 16. Xây lại phân quyền RBAC (Đoàn duyệt plan 24/12/2026)
+
+Rà soát 24/12 kết luận phân quyền cũ (6 role cố định viết tay từng route) sơ sài
+ở trọng tâm thương mại: không permission chi tiết/role tùy biến, không scope
+địa điểm/quầy/ca, thu ngân tự duyệt tiền, phiên không thu hồi, token trạm dùng
+chung. Plan xây lại chia RBAC-0..7, mỗi giai đoạn PR riêng + test hai chiều.
+
+**RBAC-1 Nền tảng (giai đoạn này):**
+
+- Permission catalog `module.action` trong `src/lib/rbac/catalog.ts` (nguồn sự
+  thật), role hệ thống: Quản trị, Quản lý điểm, Thu ngân, Soát cổng,
+  Kế toán/Đối soát, Kỹ thuật, Đại lý, Khách; seed đồng bộ vào DB, role tùy
+  biến tạo ở RBAC-6 không bị seed xóa.
+- Schema: `Permission`, `Role`, `RolePermission`, `UserRole` (scope
+  site/quầy/làn, site null = toàn hệ thống); `User.tokenVersion` +
+  `mustChangePassword` (enforce ở RBAC-5); giữ cột `User.role` cũ làm fallback.
+- Backfill: `npm run db:seed` hoặc `npm run db:rbac` gán UserRole từ role cũ +
+  site hiện có, idempotent; user có role cũ không hợp lệ được liệt kê để admin
+  xử lý tay, không tự gán quyền.
+- Enforce tập trung `src/lib/rbac/policy.ts`: `requirePermission` + `scopeWhere`,
+  cờ `RBAC_MODE=legacy|shadow|enforce` (mặc định legacy; shadow ghi audit
+  `rbac_shadow_deny` không chặn; rollback bằng đổi cờ). Đã gắn shadow vào xác
+  nhận thanh toán thủ công, hoàn vé, hủy đơn. `/api/auth/me` trả permissions.
+- Chưa làm: enforce API tiền bạc/cấu hình (RBAC-2), scope site/quầy/ca
+  (RBAC-3), maker-checker (RBAC-4), thu hồi phiên/station credential (RBAC-5),
+  UI quản trị role (RBAC-6), audit chuẩn (RBAC-7).
