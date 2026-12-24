@@ -18,6 +18,7 @@ model Site {
   products  TicketProduct[]
   users     User[]
   orders    Order[]
+  userRoles UserRole[]
 }
 
 model User {
@@ -39,10 +40,62 @@ model User {
   /// Secret TOTP đang chờ xác nhận khi enroll
   mfaPendingSecretEnc String?
   active       Boolean  @default(true)
+  /// RBAC-1: tăng khi khóa tài khoản/đổi mật khẩu/hạ quyền để thu hồi phiên (enforce ở RBAC-5)
+  tokenVersion Int      @default(0)
+  /// RBAC-1: bắt đổi mật khẩu lần đăng nhập kế (enforce ở RBAC-5)
+  mustChangePassword Boolean @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   auditLogs    AuditLog[]
   orders       Order[]  @relation("CashierOrders")
+  userRoles    UserRole[]
+}
+
+/// RBAC-1 (plan xây lại phân quyền 24/12/2026): permission catalog module.action,
+/// nguồn sự thật ở src/lib/rbac/catalog.ts, seed đồng bộ vào DB.
+model Permission {
+  key         String           @id
+  description String
+  roles       RolePermission[]
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  name        String
+  /// Role hệ thống: không xóa; quyền đồng bộ cứng theo catalog khi seed
+  isSystem    Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  permissions RolePermission[]
+  users       UserRole[]
+}
+
+model RolePermission {
+  roleId        String
+  role          Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionKey String
+  permission    Permission @relation(fields: [permissionKey], references: [key], onDelete: Cascade)
+
+  @@id([roleId, permissionKey])
+}
+
+/// Gán role cho user kèm scope: siteId null = toàn hệ thống;
+/// counterId (quầy) / laneId (làn) là mã tự do ở RBAC-1, bảng Counter/Shift ở RBAC-3.
+model UserRole {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId    String
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  siteId    String?
+  site      Site?    @relation(fields: [siteId], references: [id])
+  counterId String?
+  laneId    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([roleId])
 }
 
 model AuditLog {

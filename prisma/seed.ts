@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { syncRbac } from "../src/lib/rbac/seed";
 import { randomBytes, scryptSync } from "crypto";
 
 const prisma = new PrismaClient();
@@ -210,6 +211,14 @@ async function main() {
     create: { key: "autoCloseBarrier", value: "1" },
     update: {},
   });
+
+  const rbac = await syncRbac(prisma);
+  console.log(
+    `RBAC: ${rbac.permissions} permission, ${rbac.roles} role hệ thống, backfill ${rbac.backfilledUsers} user` +
+      (rbac.unknownLegacyUsers.length
+        ? `, CHƯA gán role (role cũ không hợp lệ): ${rbac.unknownLegacyUsers.map((u) => `${u.username}:${u.role}`).join(", ")}`
+        : ""),
+  );
 
   console.log("Seed OK — admin/admin123, cashier/cashier123, operator/operator123, tech/tech123, agent/agent123");
 }

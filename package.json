@@ -7,12 +7,13 @@
     "build": "prisma generate && next build",
     "start": "next start -p 3040",
     "lint": "eslint",
-    "db:reset": "prisma migrate reset",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "npx tsx prisma/seed.ts",
-    "test": "npx tsx --test src/devices/tak/protocol.test.ts src/domain/ticket-validate.test.ts src/domain/concurrency.test.ts src/integrations/vietqr.test.ts src/integrations/misa/mappers.test.ts src/lib/app-settings-defs.test.ts src/lib/security.test.ts",
-    "postinstall": "prisma generate"
+    "test": "npx tsx --test src/devices/tak/protocol.test.ts src/domain/ticket-validate.test.ts src/domain/concurrency.test.ts src/integrations/vietqr.test.ts src/integrations/misa/mappers.test.ts src/lib/app-settings-defs.test.ts src/lib/security.test.ts src/lib/rbac/rbac.test.ts",
+    "postinstall": "prisma generate",
+    "db:rbac": "npx tsx prisma/backfill-rbac.ts",
+    "db:reset": "prisma migrate reset"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
