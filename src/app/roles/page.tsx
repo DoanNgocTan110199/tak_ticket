@@ -79,7 +79,7 @@ export default function RolesPage() {
     <AppShell>
       <PageHeader title="Phân quyền" subtitle="Role hệ thống và role tùy biến, gán kèm phạm vi địa điểm/quầy/làn. Thay đổi quyền thu hồi phiên của tài khoản liên quan." />
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-      {!loaded ? <p className="muted">Đang tải…</p> : roles.length === 0 ? (
+      {!loaded ? <p className="muted">Đang tải…</p> : roles.length === 0 ? (msg?.kind === "error" ? null :
         <Notice kind="error">Chưa có role nào. Chạy npm run db:rbac trên máy chủ để đồng bộ catalog và role hệ thống.</Notice>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[320px_1fr]">

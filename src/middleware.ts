@@ -57,6 +57,22 @@ export async function middleware(req: NextRequest) {
       return NextResponse.redirect(new URL("/mfa", req.url));
     }
   }
+  if ((session as { pwdState?: string } | null)?.pwdState === "change") {
+    const allowed =
+      pathname === "/change-password" ||
+      pathname === "/api/auth/change-password" ||
+      pathname === "/api/auth/me" ||
+      pathname === "/api/auth/logout";
+    if (!allowed) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          { ok: false, error: "Cần đổi mật khẩu tạm trước khi dùng hệ thống", mustChangePassword: true },
+          { status: 403 },
+        );
+      }
+      return NextResponse.redirect(new URL("/change-password", req.url));
+    }
+  }
   if (pathname.startsWith("/api/")) {
     if (session) return NextResponse.next();
     if (req.headers.get("x-station-token") || req.headers.get("authorization")) {

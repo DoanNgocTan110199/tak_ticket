@@ -58,6 +58,7 @@ export default function MfaPage() {
     }
     setDone(true);
     router.replace("/");
+    router.refresh();
   }
 
   return (

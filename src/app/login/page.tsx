@@ -38,7 +38,7 @@ export default function LoginPage() {
             setError(data.error || "Đăng nhập thất bại");
             return;
           }
-          router.replace(data.mfaEnrollRequired ? "/mfa" : "/");
+          router.replace(data.mfaEnrollRequired ? "/mfa" : data.mustChangePassword ? "/change-password" : "/");
         }}
       >
         <div>
